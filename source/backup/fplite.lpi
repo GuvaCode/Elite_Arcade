@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CONFIG>
+  <ProjectOptions>
+    <Version Value="12"/>
+    <General>
+      <Flags>
+        <MainUnitHasCreateFormStatements Value="False"/>
+        <MainUnitHasTitleStatement Value="False"/>
+        <MainUnitHasScaledStatement Value="False"/>
+      </Flags>
+      <SessionStorage Value="InProjectDir"/>
+      <Title Value="fplite"/>
+      <UseAppBundle Value="False"/>
+      <ResourceType Value="res"/>
+    </General>
+    <BuildModes>
+      <Item Name="Default" Default="True"/>
+    </BuildModes>
+    <PublishOptions>
+      <Version Value="2"/>
+      <UseFileFilters Value="True"/>
+    </PublishOptions>
+    <RunParams>
+      <FormatVersion Value="2"/>
+    </RunParams>
+    <RequiredPackages>
+      <Item>
+        <PackageName Value="ray4laz_r3d"/>
+      </Item>
+      <Item>
+        <PackageName Value="ray4laz"/>
+      </Item>
+    </RequiredPackages>
+    <Units>
+      <Unit>
+        <Filename Value="fplite.lpr"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="screen/screenspace.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="ScreenSpace"/>
+      </Unit>
+      <Unit>
+        <Filename Value="engine/spaceengine.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="SpaceEngine"/>
+      </Unit>
+      <Unit>
+        <Filename Value="shaders/radarshader.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="engine/dust.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="Dust"/>
+      </Unit>
+      <Unit>
+        <Filename Value="engine/debugmenu.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="units/uplanet.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uPlanet"/>
+      </Unit>
+      <Unit>
+        <Filename Value="engine/enhanced.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="Enhanced"/>
+      </Unit>
+      <Unit>
+        <Filename Value="units/ugate.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uGate"/>
+      </Unit>
+      <Unit>
+        <Filename Value="units/ustation.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uStation"/>
+      </Unit>
+      <Unit>
+        <Filename Value="units/uparticles.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uParticles"/>
+      </Unit>
+      <Unit>
+        <Filename Value="units/uspaceship.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uSpaceShip"/>
+      </Unit>
+      <Unit>
+        <Filename Value="units/uskybox.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uSkyBox"/>
+      </Unit>
+      <Unit>
+        <Filename Value="extra/digestmath.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="DigestMath"/>
+      </Unit>
+      <Unit>
+        <Filename Value="engine/global.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="screen/screenloader.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="ScreenLoader"/>
+      </Unit>
+      <Unit>
+        <Filename Value="units/ulaser.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uLaser"/>
+      </Unit>
+      <Unit>
+        <Filename Value="engine/modelmanager.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="ModelManager"/>
+      </Unit>
+      <Unit>
+        <Filename Value="engine/eliteuniverse.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="EliteUniverse"/>
+      </Unit>
+      <Unit>
+        <Filename Value="engine/soundmanager.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="SoundManager"/>
+      </Unit>
+      <Unit>
+        <Filename Value="units/uasteroid.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uAsteroid"/>
+      </Unit>
+      <Unit>
+        <Filename Value="units/uaiships.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uAiShips"/>
+      </Unit>
+      <Unit>
+        <Filename Value="units/umissle.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uMissle"/>
+      </Unit>
+      <Unit>
+        <Filename Value="engine/radar.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="Radar"/>
+      </Unit>
+    </Units>
+  </ProjectOptions>
+  <CompilerOptions>
+    <Version Value="11"/>
+    <Target>
+      <Filename Value="../binary/fplite$(TargetCPU)-$(TargetOS)"/>
+    </Target>
+    <SearchPaths>
+      <IncludeFiles Value="$(ProjOutDir)"/>
+      <Libraries Value="../binary"/>
+      <OtherUnitFiles Value="engine;screen;shaders;units;extra"/>
+      <UnitOutputDirectory Value="../temp/$(TargetCPU)-$(TargetOS)"/>
+    </SearchPaths>
+    <CodeGeneration>
+      <Optimizations>
+        <OptimizationLevel Value="2"/>
+      </Optimizations>
+    </CodeGeneration>
+    <Linking>
+      <Debugging>
+        <DebugInfoType Value="dsDwarf3"/>
+      </Debugging>
+    </Linking>
+    <Other>
+      <CustomOptions Value="-k&quot;-rpath=\$ORIGIN&quot;"/>
+    </Other>
+  </CompilerOptions>
+  <Debugging>
+    <Exceptions>
+      <Item>
+        <Name Value="EAbort"/>
+      </Item>
+      <Item>
+        <Name Value="ECodetoolError"/>
+      </Item>
+      <Item>
+        <Name Value="EFOpenError"/>
+      </Item>
+    </Exceptions>
+  </Debugging>
+</CONFIG>

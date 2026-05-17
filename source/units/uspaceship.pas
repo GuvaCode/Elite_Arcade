@@ -1,0 +1,1276 @@
+unit uSpaceShip;
+
+{$mode ObjFPC}{$H+}
+
+interface
+
+uses
+  Classes, SysUtils, raylib, raymath, math, r3d, SpaceEngine, global, particles;
+
+const
+  MAX_IMPACTS = 16;
+  SHIELD_MAX_HEALTH = 100.0;      // Максимальное здоровье щита
+  SHIELD_RECHARGE_RATE = 15.0;    // Скорость восстановления щита в секунду
+  SHIELD_RECHARGE_DELAY = 2.0;    // Задержка перед восстановлением после попадания
+  HULL_MAX_HEALTH = 100.0;        // Максимальное здоровье корпуса
+  SHIELD_DAMAGE_REDUCTION = 0.8;  // Щит поглощает 80% урона
+  SHIELD_COLOR_ACTIVE : TColorB = (r: 0; g: 121; b: 241; a: 255);   // Blue
+  SHIELD_COLOR_DEPLETED: TColorB = (r: 230; g: 41; b: 55; a: 255);  // Красноватый цвет при низком щите
+
+  // Константы для эффекта смерти
+  DEATH_FADE_DURATION = 1.5;        // Длительность эффекта смерти в секундах
+
+
+const
+  LASER_MAX_HEAT = 100.0;           // Максимальный перегрев
+  LASER_HEAT_PER_SHOT = 5.0;        // Небольшой нагрев за выстрел
+  LASER_COOLDOWN_RATE = 6.0;        // Скорость охлаждения в секунду
+  LASER_BASE_DELAY = 0.40;          // Базовая задержка (0-50% нагрева)
+  LASER_MAX_DELAY = 0.80;           // Максимальная задержка (100% нагрева)
+
+const
+  UI_BAR_WIDTH = 150;
+  UI_BAR_HEIGHT = 20;
+  UI_BAR_PADDING = 20;
+  UI_BAR_MARGIN_TOP = 10;
+  UI_BAR_MARGIN_RIGHT = 20;
+
+
+type
+  TShipClass = (scCobraMk3, scAspMk2, scFerdelance, scKrait, scPython, scViper, scMissle);
+  TShipRaiting =(Harmless, MostlyHarmless, Poor, Average, AboveAverage, Competent, Dangerous, Deadly, Elite);
+  TShipLaserClass = (lcMining, lcMilitary);
+
+  { TExplosionEffect - отдельный класс для взрыва }
+  TExplosionEffect = class
+  private
+    FImpacts: array[0..15] of TLaserImpact;  // Массив эффектов взрыва
+    FLifeTime: Single;                        // Время жизни взрыва
+    FActive: Boolean;                         // Активен ли взрыв
+    FPosition: TVector3;                      // Позиция взрыва
+  public
+    constructor Create(const APosition: TVector3; Color: TColorB; RangePoints: Single = 0.1);
+    destructor Destroy; override;
+    procedure Update(const DeltaTime: Single);
+    procedure Draw;
+    function IsAlive: Boolean;
+    property Active: Boolean read FActive;
+    property Position: TVector3 read FPosition;
+  end;
+
+  { TSpaceShip }
+  TSpaceShip = class(TSpaceActor)
+  private
+    FEnergyTrail: Single;
+    FLaserClass: TShipLaserClass;
+    FLaserColor: TColorB;
+    FShipClass: TShipClass;
+
+    // Система щита и повреждений
+    FShieldHealth: Single;           // Текущее здоровье щита
+    FHullHealth: Single;             // Текущее здоровье корпуса
+    FShieldRechargeTimer: Single;    // Таймер задержки восстановления щита
+    FShieldActive: Boolean;          // Активен ли щит
+    FShieldColor: TColorB;           // Цвет щита для визуализации
+
+    // Система смерти
+    FDeathTimer: Single;              // Таймер эффекта смерти
+    FIsDying: Boolean;               // Находится ли корабль в процессе смерти
+    FExplosionEffect: TExplosionEffect;  // Эффект взрыва
+
+    FEngineIndex: Integer;           // Свет двигателя
+    FShipRaiting: TShipRaiting;
+
+    // Система стрельбы
+    FShootCooldown: Single;
+    FShootTimer: Single;
+    FLastShotTime: Single;
+    FImpacts: array[0..MAX_IMPACTS-1] of TLaserImpact;  // Пул эффектов
+    Alpha: Single;
+
+    // Система перегрева лазера
+    FLaserHeat: Single;              // Текущий уровень нагрева (0-100)
+    FIsOverheated: Boolean;          // Флаг перегрева
+
+    function CanShoot: Boolean;
+    procedure SetLaserColor(AValue: TColorB);
+
+    function GetFreeImpact: TLaserImpact;  // Получить свободный эффект
+
+    procedure UpdateShield(const DeltaTime: Single);
+    procedure UpdateDeathEffect(const DeltaTime: Single);  // Обновление эффекта смерти
+    procedure SpawnDeathExplosion;  // Спавн взрыва при смерти
+
+
+
+
+  public
+    constructor Create(const AParent: TSpaceEngine; ShipClass_: TShipClass); reintroduce;
+    destructor Destroy; override;
+    procedure OnCollision(const Actor: TSpaceActor); override;
+    procedure Update(const DeltaTime: Single); override;
+    procedure Render; override;
+    procedure Shoot; virtual;
+    procedure HandleShooting(const DeltaTime: Single);
+    procedure SpawnImpact(const PositionImpact, Normal: TVector3; ImpactColor: TColorB);
+    function  ApplyDamage(DamageAmount: Single; DamageSource: TSpaceActor): Boolean;
+    procedure SetShieldActive(Active: Boolean);
+    procedure RepairShield(Amount: Single);
+    procedure RepairHull(Amount: Single);
+    procedure UpdateLaserHeat(const DeltaTime: Single);
+    function GetLaserHeatPercent: Single;
+    // Методы для управления смертью
+    procedure Kill; virtual;          // Уничтожить корабль с эффектом
+    procedure Revive; virtual;        // Воскресить корабль
+
+    function IsAlive: Boolean;
+    function GetShieldPercent: Single;
+    function GetHullPercent: Single;
+    function IsLaserOverheated: Boolean;
+    property ShipClass: TShipClass read FShipClass;
+    property LaserClass: TShipLaserClass read FLaserClass write FLaserClass;
+    property LaserColor: TColorB read FLaserColor write SetLaserColor;
+    property ShieldHealth: Single read FShieldHealth;
+    property HullHealth: Single read FHullHealth write FHullHealth;
+    property ShieldActive: Boolean read FShieldActive;
+    property IsDying: Boolean read FIsDying;
+    property ExplosionEffect: TExplosionEffect read FExplosionEffect write FExplosionEffect;  // Эффект взрыва
+    property EnergyTrail: Single read FEnergyTrail write FEnergyTrail;
+    property ShipRaiting: TShipRaiting read FShipRaiting write FShipRaiting;
+  end;
+
+  { TPlayerShip }
+  TPlayerShip = class(TSpaceShip)
+  private
+    FEnableLight: Boolean;
+    FPrevWasMoving: Boolean;     // Предыдущее состояние движения
+    FIsMoving: Boolean;          // Текущее состояние движения
+    FCurrentSoundLaser, FCurrentSoundHit: Integer;
+    FSearchlight: TR3D_Light;    // Только один источник
+    FEnergyLowPlayed, FOverheatSoundPlayed: Boolean;
+    procedure SetEnableLight(AValue: Boolean);
+    procedure Shoot; override;
+    function GetEnableLight: Boolean;
+    procedure SetupLight;
+
+  public
+    constructor Create(const AParent: TSpaceEngine; ShipClass_: TShipClass); reintroduce;
+    destructor Destroy; override;
+    procedure OnCollision(const Actor: TSpaceActor); override;
+    procedure Update(const DeltaTime: Single); override;
+    procedure UpdateEngineSounds; // Обновление звуков двигателя
+    procedure DrawUI;
+    property Searchlight: TR3D_Light read FSearchlight;
+    property EnableLight: Boolean read GetEnableLight write SetEnableLight;
+
+  end;
+
+implementation
+
+uses uLaser, uStation, uPlanet, uMissle; // Добавляем для использования TLaser
+
+{ TExplosionEffect }
+function RandomRange(const AMin, AMax: Single): Single;
+begin
+  Result := AMin + Random * (AMax - AMin);
+end;
+
+constructor TExplosionEffect.Create(const APosition: TVector3; Color: TColorB;
+  RangePoints: Single);
+var
+  i: Integer;
+  BaseColor: TColorB;
+  DarkerColor: TColorB;
+  BrighterColor: TColorB;
+begin
+  inherited Create;
+  FPosition := APosition;
+  FActive := True;
+  FLifeTime := 1.2;  // Взрыв длится 1.2 секунды
+
+  // Создаем вариации цвета на основе переданного
+  BaseColor := Color;
+
+  // Более темный цвет (на 40% темнее)
+  DarkerColor.r := Max(0, BaseColor.r div 100 * 60);
+  DarkerColor.g := Max(0, BaseColor.g div 100 * 60);
+  DarkerColor.b := Max(0, BaseColor.b div 100 * 60);
+  DarkerColor.a := BaseColor.a;
+
+  // Более яркий цвет (на 40% ярче, но не более 255)
+  BrighterColor.r := Min(255, BaseColor.r + (255 - BaseColor.r) div 100 * 40);
+  BrighterColor.g := Min(255, BaseColor.g + (255 - BaseColor.g) div 100 * 40);
+  BrighterColor.b := Min(255, BaseColor.b + (255 - BaseColor.b) div 100 * 40);
+  BrighterColor.a := BaseColor.a;
+
+  // Создаем эффекты взрыва
+  for i := 0 to 15 do
+  begin
+    //FImpacts[i] := TLaserImpact.CreateFromFile('data/textures/gfx/Explosion.png', 0.05, False);
+    FImpacts[i] := TLaserImpact.Create( 0.05, False);
+    FImpacts[i].UseFullSphere := True;
+    FImpacts[i].SpeedMultiplier := 0.15;
+
+    // Случайная позиция вокруг центра взрыва
+    FImpacts[i].Spawn(
+      Vector3Add(FPosition, Vector3Create(
+        RandomRange(-RangePoints, RangePoints),
+        RandomRange(-RangePoints, RangePoints),
+        RandomRange(-RangePoints, RangePoints)
+      )),
+      15 + Random(35)  // Размер взрыва от 15 до 49
+    );
+
+    // Используем переданный цвет с вариациями
+    case Random(5) of
+      0, 1: FImpacts[i].ParticleColor := BaseColor;           // Основной цвет (40% частиц)
+      2, 3: FImpacts[i].ParticleColor := BrighterColor;       // Яркий цвет (40% частиц)
+      4:    FImpacts[i].ParticleColor := DarkerColor;         // Темный цвет (20% частиц)
+    end;
+  end;
+end;
+
+destructor TExplosionEffect.Destroy;
+var
+  i: Integer;
+begin
+  for i := 0 to 15 do
+    if FImpacts[i] <> nil then
+      FImpacts[i].Free;
+  inherited Destroy;
+end;
+
+procedure TExplosionEffect.Update(const DeltaTime: Single);
+var
+  i: Integer;
+begin
+  if not FActive then Exit;
+
+  FLifeTime := FLifeTime - DeltaTime;
+
+  // Обновляем все эффекты взрыва
+  for i := 0 to 15 do
+    if FImpacts[i] <> nil then
+      FImpacts[i].Update(DeltaTime);
+
+  if FLifeTime <= 0 then
+    FActive := False;
+end;
+
+procedure TExplosionEffect.Draw;
+var
+  i: Integer;
+begin
+  if not FActive then Exit;
+
+  for i := 0 to 15 do
+    if FImpacts[i] <> nil then
+      FImpacts[i].Draw();
+end;
+
+function TExplosionEffect.IsAlive: Boolean;
+begin
+  Result := FActive;
+end;
+
+{ TSpaceShip }
+
+function TSpaceShip.CanShoot: Boolean;
+begin
+  Result := (FShootTimer <= 0) and (not IsDead) and (not FIsDying);
+end;
+
+procedure TSpaceShip.SetLaserColor(AValue: TColorB);
+begin
+  if FLaserColor = AValue then Exit;
+  FLaserColor := AValue;
+end;
+
+procedure TSpaceShip.Shoot;
+var
+  Laser: TLaser;
+  ShootPos, ForwardDir: TVector3;
+  HeatFactor: Single;
+  CurrentDelay: Single;
+begin
+  if (FIsDying) or (FHullHealth < 0.1) then Exit;
+
+  // --- расчёт задержки от нагрева (только если нагрев > 50%) ---
+  if FLaserHeat <= 50 then
+  begin
+    // До 50% нагрева - максимальная скорострельность
+    CurrentDelay := LASER_BASE_DELAY;
+  end
+  else
+  begin
+    // После 50% - плавное замедление от 50% до 100%
+    // Нормализуем значение от 0 (при 50%) до 1 (при 100%)
+    HeatFactor := (FLaserHeat - 50) / 50;
+    if HeatFactor > 1.0 then HeatFactor := 1.0;
+
+    CurrentDelay := LASER_BASE_DELAY + (LASER_MAX_DELAY - LASER_BASE_DELAY) * HeatFactor;
+  end;
+
+  FShootTimer := CurrentDelay;
+
+  // --- добавляем тепло ---
+  FLaserHeat := FLaserHeat + LASER_HEAT_PER_SHOT;
+
+  // Ограничиваем максимальный нагрев
+  if FLaserHeat > LASER_MAX_HEAT then
+    FLaserHeat := LASER_MAX_HEAT;
+
+  // --- сам выстрел ---
+  ForwardDir := GetForward();
+  ShootPos := Vector3Add(Position, Vector3Scale(ForwardDir, CapsuleHeight + 0.5));
+
+  Laser := TLaser.Create(Engine, loPlayer, ShootPos, ForwardDir);
+  case LaserClass of
+    lcMining:   Laser.Damage := 10.0;
+    lcMilitary: Laser.Damage := 25.0;
+  end;
+  Laser.LaserColor := FLaserColor;
+  FLastShotTime := GetTime();
+  Laser.Shooter := Self; // Запоминаем стрелка
+end;
+
+function TSpaceShip.GetFreeImpact: TLaserImpact;
+var
+  i: Integer;
+begin
+  Result := nil;
+  for i := 0 to MAX_IMPACTS - 1 do
+  begin
+    // Ищем неактивный эффект (который уже закончился)
+    if not FImpacts[i].Active then
+    begin
+      Result := FImpacts[i];
+      Exit;
+    end;
+  end;
+  // Если все активны - перезаписываем самый старый (первый)
+  Result := FImpacts[0];
+end;
+
+procedure TSpaceShip.UpdateShield(const DeltaTime: Single);
+begin
+  if IsDead or FIsDying then Exit;
+  // Обновляем таймер восстановления
+  if FShieldRechargeTimer > 0 then
+  begin
+    FShieldRechargeTimer := FShieldRechargeTimer - DeltaTime;
+  end;
+
+  // Восстанавливаем щит
+  if (FShieldHealth < SHIELD_MAX_HEALTH) and (FShieldRechargeTimer <= 0) then
+  begin
+    FShieldHealth := FShieldHealth + (SHIELD_RECHARGE_RATE * DeltaTime);
+
+    if FShieldHealth >= SHIELD_MAX_HEALTH then
+    begin
+      FShieldHealth := SHIELD_MAX_HEALTH;
+      FShieldActive := True;
+      FShieldColor := SHIELD_COLOR_ACTIVE;
+    end
+    else if FShieldHealth > 0 then
+    begin
+      FShieldActive := True;
+      // Обновляем цвет при восстановлении
+      FShieldColor := ColorLerp(SHIELD_COLOR_DEPLETED, SHIELD_COLOR_ACTIVE,
+                                FShieldHealth / SHIELD_MAX_HEALTH);
+    end;
+  end;
+end;
+
+procedure TSpaceShip.UpdateDeathEffect(const DeltaTime: Single);
+var
+  DeathProgress: Single;
+  Model: PR3D_Model;
+  EmissionIntensity: Single;
+  PulseFactor: Single;
+  i: Integer;
+begin
+  if not FIsDying then Exit;
+
+  // Обновляем таймер смерти
+  FDeathTimer := FDeathTimer - DeltaTime;
+
+  // Вычисляем прогресс смерти (0 = только что умер, 1 = полностью мертв)
+  DeathProgress := 1.0 - (FDeathTimer / DEATH_FADE_DURATION);
+  DeathProgress := Clamp(DeathProgress, 0.0, 1.0);
+
+  if FDeathTimer > 0 then
+  begin
+    // Продолжаем движение по инерции
+    inherited Update(DeltaTime);
+
+    // Получаем модель
+    Model := nil;
+    try
+      if Assigned(Engine) and Assigned(Engine.ModelManager) then
+        Model := Engine.ModelManager.GetModel(ModelRef);
+    except
+      Model := nil;
+    end;
+
+    // Постепенно уменьшаем прозрачность (эффект исчезновения)
+    Alpha := 1.0 - DeathProgress * 0.8;  // Не полностью прозрачный, чтобы был виден красный цвет
+
+    // Эффект пульсации для яркости
+    PulseFactor := 0.5 + 0.5 * Sin(GetTime() * 20.0); // Быстрая пульсация
+
+    // Интенсивность свечения - чем ближе к смерти, тем ярче
+    EmissionIntensity := 5.0 + (DeathProgress * 15.0) + (PulseFactor * 8.0);
+
+    // Визуальные эффекты - все материалы становятся ярко-красными
+    if (Model <> nil) and (Model^.materialCount > 0) then
+    begin
+      try
+        // Делаем все материалы ярко-красными
+        for i := 0 to Model^.materialCount -1 do
+        begin
+          Model^.materials[i].emission.color := TrailColor;
+          Model^.materials[i].emission.energy := EmissionIntensity;
+
+          // Также меняем альбедо на красный для большей яркости
+          Model^.materials[i].albedo.color := ColorLerp(
+            ColorCreate(255, 255, 255, 255),
+            TrailColor,
+            DeathProgress
+          );
+        end;
+
+        // Дополнительный эффект - если есть двигатель, делаем его еще ярче
+        if (FEngineIndex >= 0) and (FEngineIndex < Model^.materialCount) then
+        begin
+          Model^.materials[FEngineIndex].emission.energy := EmissionIntensity * 2.0;
+          Model^.materials[FEngineIndex].emission.color := TrailColor;
+        end;
+      except
+        // Игнорируем ошибки при работе с материалами
+      end;
+    end;
+
+    // Отключаем коллизию при сильном повреждении
+    if DeathProgress > 0.7 then
+      DoCollision := False;
+  end
+  else
+  begin
+    // Анимация смерти завершена - корабль полностью уничтожен
+    FIsDying := False;
+
+    // Скрываем корабль
+    Visible := False;
+    DoCollision := False;
+
+    // Сбрасываем параметры
+    Alpha := 1.0;
+
+    // Создаем эффект взрыва
+    SpawnDeathExplosion;
+  end;
+end;
+
+procedure TSpaceShip.SpawnDeathExplosion;
+begin
+  // Создаем отдельный объект взрыва
+  if FExplosionEffect = nil then
+    FExplosionEffect := TExplosionEffect.Create(Position, TrailColor);
+end;
+
+function TSpaceShip.GetLaserHeatPercent: Single;
+begin
+  Result := FLaserHeat / LASER_MAX_HEAT;
+end;
+
+function TSpaceShip.ApplyDamage(DamageAmount: Single; DamageSource: TSpaceActor): Boolean;
+var
+  DamageToHull: Single;
+  DamageToShield: Single;
+begin
+  Result := False;
+
+  if IsDead or FIsDying then Exit;
+
+  // Применяем урон к щиту
+  if FShieldActive and (FShieldHealth > 0) then
+  begin
+    // Щит поглощает часть урона
+    DamageToShield := DamageAmount * SHIELD_DAMAGE_REDUCTION;
+    DamageToHull := DamageAmount * (1 - SHIELD_DAMAGE_REDUCTION);
+
+    // Уменьшаем щит
+    FShieldHealth := FShieldHealth - DamageToShield;
+
+    if FShieldHealth < 0 then
+    begin
+      // Щит полностью разрядился, остаток урона идет в корпус
+      DamageToHull := DamageToHull + Abs(FShieldHealth);
+      FShieldHealth := 0;
+      FShieldActive := False;
+      FShieldColor := SHIELD_COLOR_DEPLETED;
+    end;
+
+    // Применяем урон к корпусу
+    FHullHealth := FHullHealth - DamageToHull;
+  end
+  else
+  begin
+    // Нет щита - весь урон в корпус
+    FHullHealth := FHullHealth - DamageAmount;
+  end;
+
+  // Сбрасываем таймер восстановления щита
+  FShieldRechargeTimer := SHIELD_RECHARGE_DELAY;
+
+  // Проверяем смерть
+  if FHullHealth <= 0 then
+  begin
+    FHullHealth := 0;
+    Kill;
+    Result := True;
+  end;
+
+  // Визуальная обратная связь при получении урона
+  if FShieldHealth > 0 then
+  begin
+    FShieldColor := ColorLerp(SHIELD_COLOR_DEPLETED, SHIELD_COLOR_ACTIVE,
+                              FShieldHealth / SHIELD_MAX_HEALTH);
+  end;
+end;
+
+procedure TSpaceShip.Kill;
+begin
+  if IsDead or FIsDying then Exit;
+
+  // Устанавливаем состояние умирания
+  FIsDying := True;
+  FDeathTimer := DEATH_FADE_DURATION;
+
+  // Отключаем управление
+  DoCollision := False;
+end;
+
+procedure TSpaceShip.Revive;
+begin
+  if not IsDead and not FIsDying then Exit;
+
+  // Сбрасываем здоровье
+  FHullHealth := HULL_MAX_HEALTH;
+  FShieldHealth := SHIELD_MAX_HEALTH;
+  FShieldActive := True;
+  FShieldColor := SHIELD_COLOR_ACTIVE;
+  FShieldRechargeTimer := 0;
+
+  // Сбрасываем состояние смерти
+  FIsDying := False;
+  FDeathTimer := 0;
+  // IsDead := False;
+
+  // Включаем видимость и коллизию
+  Visible := True;
+  DoCollision := True;
+
+  // Сбрасываем параметры
+  Alpha := 1.0;
+  //Scale := 1.0;
+
+  // Удаляем эффект взрыва если он есть
+  if FExplosionEffect <> nil then
+    FreeAndNil(FExplosionEffect);
+end;
+
+procedure TSpaceShip.RepairHull(Amount: Single);
+begin
+  FHullHealth := Min(FHullHealth + Amount, HULL_MAX_HEALTH);
+  if (FHullHealth > 0) and IsDead then
+  begin
+    Revive;
+  end;
+end;
+
+procedure TSpaceShip.UpdateLaserHeat(const DeltaTime: Single);
+begin
+  // Только обычное охлаждение, никаких штрафов и сбросов
+  if FLaserHeat > 0 then
+  begin
+    FLaserHeat := FLaserHeat - (LASER_COOLDOWN_RATE * DeltaTime);
+    if FLaserHeat < 0 then
+      FLaserHeat := 0;
+  end;
+end;
+
+constructor TSpaceShip.Create(const AParent: TSpaceEngine; ShipClass_: TShipClass);
+var
+  i: integer;
+  Model: PR3D_Model;
+begin
+  inherited Create(AParent);
+
+  // Устанавливаем класс корабля
+  FShipClass := ShipClass_;
+  FShipRaiting := Harmless;
+  FEnergyTrail := 60.0;
+  // Инициализация щита и повреждений
+  FShieldHealth := SHIELD_MAX_HEALTH;
+  FHullHealth := HULL_MAX_HEALTH;
+  FShieldRechargeTimer := 0;
+  FShieldActive := True;
+  FShieldColor := SHIELD_COLOR_ACTIVE;
+
+  // Инициализация переменных смерти
+  FDeathTimer := 0;
+  FIsDying := False;
+  FExplosionEffect := nil;
+  Visible := True;
+
+  FLaserColor := GREEN;
+
+  // Загружаем модель корабля
+  case ShipClass_ of
+    scCobraMk3:
+    begin
+      SetModelCopyByName('data/models/ships/cobra_mk3.glb');
+      CapsuleHeight := 0.3;
+      CapsuleRadius := 0.3;
+      FEngineIndex := 2;
+    end;
+
+    scAspMk2:
+    begin
+      SetModelCopyByName('data/models/ships/asp_mk2.glb');
+      CapsuleHeight := 0.3;
+      CapsuleRadius := 0.2;
+      FEngineIndex := 2;
+    end;
+
+    scFerdelance:
+    begin
+      SetModelCopyByName('data/models/ships/ferdelance.glb');
+      CapsuleHeight := 0.6;
+      CapsuleRadius := 0.2;
+      FEngineIndex := 0;
+    end;
+
+    scKrait:
+    begin
+      SetModelCopyByName('data/models/ships/krait.glb');
+      CapsuleHeight := 1.6;
+      CapsuleRadius := 0.6;
+      FEngineIndex := 0;
+    end;
+
+    scPython:
+    begin
+      SetModelCopyByName('data/models/ships/python.glb');
+      CapsuleHeight := 0.8;
+      CapsuleRadius := 0.3;
+      FEngineIndex := 1;
+    end;
+
+    scViper:
+    begin
+      SetModelCopyByName('data/models/ships/viper.glb');
+      CapsuleHeight := 0.2;
+      CapsuleRadius := 0.2;
+      FEngineIndex := 1;
+    end;
+
+    scMissle:
+    begin
+      SetModelCopyByName('data/models/ships/missle.glb');
+      CapsuleHeight := 0.2;
+      CapsuleRadius := 0.2;
+      FEngineIndex := 0;
+    end;
+  end;
+
+  // Настройки физики и движения
+  //Scale := 1;
+  Alpha := 1.0;
+  ColliderType := ctCapsule;
+  DoCollision := True;
+  AlignToHorizon := False;
+  MaxSpeed := 20;
+
+  // Инициализация системы стрельбы
+  FShootCooldown := 0.25;
+  FShootTimer := 0;
+  FLastShotTime := 0;
+  FLaserClass := lcMining;
+
+  // Инициализация системы перегрева
+  FLaserHeat := 0;
+  FIsOverheated := False;
+
+
+  // Настройка материалов модели после загрузки
+  Model := nil;
+  try
+    if Assigned(Engine) and Assigned(Engine.ModelManager) then
+      Model := Engine.ModelManager.GetModel(ModelRef);
+
+    if (Model <> nil) and (Model^.materialCount > 0) and (FEngineIndex >= 0) and
+       (FEngineIndex < Model^.materialCount) then
+    begin
+      // Настройка материалов двигателя
+      Model^.materials[FEngineIndex].emission.color := TrailColor;
+      Model^.materials[FEngineIndex].emission.energy := 0;
+
+      // Настройка ORM параметров для всех материалов
+      {
+      for i := 0 to Model^.materialCount - 1 do
+      begin
+        // Можно настроить металличность, шероховатость и т.д.
+        Model^.materials[i].orm.occlusion := MAT_OCCLUSION;
+        Model^.materials[i].orm.roughness := MAT_ROUGHESS;
+        Model^.materials[i].orm.metalness := MAT_MEATALNESS;
+      end;
+      }
+    end;
+  except
+    // Игнорируем ошибки при настройке материалов
+  end;
+
+  // Создаем пул эффектов
+  for i := 0 to MAX_IMPACTS - 1 do
+  begin
+    //FImpacts[i] := TLaserImpact.CreateFromFile('data/textures/gfx/Explosion.png', 0.05, False);
+    FImpacts[i] := TLaserImpact.Create(0.05, False);
+    FImpacts[i].UseFullSphere := True;
+    FImpacts[i].SpeedMultiplier := 0.05;
+    FImpacts[i].ParticleColor := WHITE;
+  end;
+end;
+
+destructor TSpaceShip.Destroy;
+var
+  i: Integer;
+begin
+  for i := 0 to MAX_IMPACTS - 1 do
+    FImpacts[i].Free;
+
+  // Удаляем эффект взрыва
+  if FExplosionEffect <> nil then
+    FreeAndNil(FExplosionEffect);
+
+  inherited Destroy;
+end;
+
+procedure TSpaceShip.OnCollision(const Actor: TSpaceActor);
+var
+  Impact: TLaserImpact;
+  DamageAmount: Single;
+begin
+  inherited OnCollision(Actor);
+  if (Actor = Self) then exit;
+
+  // Не обрабатываем коллизии если умираем
+  if FIsDying then Exit;
+
+  // Обработка урона от лазера
+  if Actor is TLaser then
+  begin
+    DamageAmount := (Actor as TLaser).Damage;
+    ApplyDamage(DamageAmount, Actor);
+    Exit;
+  end
+  // Столкновение с другим кораблем
+  else
+    if Actor is TMissile then
+  begin
+    Impact := GetFreeImpact;
+    if Impact <> nil then
+    begin
+      Impact.Spawn(Actor.Position, 100);
+      Impact.ParticleColor := RED;
+    end;
+    Exit;
+  end
+  else
+
+  if (Actor is TSpaceShip) then
+  begin
+    DamageAmount := GetSpeed() * 0.5;
+    ApplyDamage(DamageAmount, Actor);
+
+    Impact := GetFreeImpact;
+    if Impact <> nil then
+    begin
+      Impact.Spawn(Actor.Position, 4);
+      Impact.ParticleColor := WHITE;
+    end;
+    Exit;
+  end;
+  {
+  else if (Actor is TSpaceStation) then
+  begin
+    DamageAmount := GetSpeed() * 50;
+    ApplyDamage(DamageAmount, Actor);
+  end;
+  }
+end;
+
+procedure TSpaceShip.HandleShooting(const DeltaTime: Single);
+begin
+  if FIsDying then Exit;
+
+  if FShootTimer > 0 then
+    FShootTimer := FShootTimer - DeltaTime;
+
+  if CanShoot then
+    Shoot;
+end;
+
+procedure TSpaceShip.SpawnImpact(const PositionImpact, Normal: TVector3;
+  ImpactColor: TColorB);
+var
+  Impact: TLaserImpact;
+begin
+  Impact := GetFreeImpact;
+  if Impact <> nil then
+  begin
+    Impact.SpawnWithNormal(PositionImpact, Normal, 40);
+    Impact.ParticleColor := ImpactColor;
+  end;
+end;
+
+procedure TSpaceShip.SetShieldActive(Active: Boolean);
+begin
+  FShieldActive := Active;
+  if not Active then
+    FShieldColor := SHIELD_COLOR_DEPLETED
+  else if FShieldHealth > 0 then
+    FShieldColor := ColorLerp(SHIELD_COLOR_DEPLETED, SHIELD_COLOR_ACTIVE,
+                              FShieldHealth / SHIELD_MAX_HEALTH);
+end;
+
+procedure TSpaceShip.RepairShield(Amount: Single);
+begin
+  FShieldHealth := Min(FShieldHealth + Amount, SHIELD_MAX_HEALTH);
+  if FShieldHealth > 0 then
+  begin
+    FShieldActive := True;
+    FShieldColor := ColorLerp(SHIELD_COLOR_DEPLETED, SHIELD_COLOR_ACTIVE,
+                              FShieldHealth / SHIELD_MAX_HEALTH);
+  end;
+end;
+
+function TSpaceShip.IsAlive: Boolean;
+begin
+  Result := (not IsDead) and (not FIsDying);
+end;
+
+function TSpaceShip.GetShieldPercent: Single;
+begin
+  Result := FShieldHealth / SHIELD_MAX_HEALTH;
+end;
+
+function TSpaceShip.GetHullPercent: Single;
+begin
+  Result := FHullHealth / HULL_MAX_HEALTH;
+end;
+
+function TSpaceShip.IsLaserOverheated: Boolean;
+begin
+  Result := FLaserHeat >= LASER_MAX_HEAT;
+end;
+
+procedure TSpaceShip.Update(const DeltaTime: Single);
+var i: integer;
+    Model: PR3D_Model;
+begin
+  // Обновляем эффект взрыва если он существует
+  if FExplosionEffect <> nil then
+  begin
+    FExplosionEffect.Update(DeltaTime);
+    if not FExplosionEffect.IsAlive then
+    begin
+      FreeAndNil(FExplosionEffect);
+      Dead;
+    end;
+  end;
+
+  // Если умираем, обрабатываем эффект смерти
+  if FIsDying then
+  begin
+    UpdateDeathEffect(DeltaTime);
+    for i := 0 to MAX_IMPACTS - 1 do
+      FImpacts[i].Update(DeltaTime);
+    Exit;
+  end;
+
+  // Если мертв - не обновляем
+  if IsDead then Exit;
+
+  // Обычное обновление для живых кораблей
+  inherited Update(DeltaTime);
+
+  if Assigned(Engine.ModelManager) then
+    Model := Engine.ModelManager.GetModel(ModelRef)
+  else
+    Model := nil;
+
+  // Визуальные эффекты двигателя
+  if (Model^.materialCount > 0) and (FEngineIndex >= 0) then
+  begin
+    Model^.materials[FEngineIndex].emission.color := TrailColor;
+    Model^.materials[FEngineIndex].emission.energy := Clamp(Abs(Self.GetSpeed)/MaxSpeed * FEnergyTrail, 0.1, FEnergyTrail);
+   {
+    Model^.materials[FEngineIndex].orm.occlusion := 1.0;
+    Model^.materials[FEngineIndex].orm.roughness := 0.25;
+    Model^.materials[FEngineIndex].orm.metalness := 0.75;
+    }
+    // todo hz hz for i := 0 to  Model^.materialCount -1 do  Model^.materials[i].orm.metalness:=2.5;
+  end;
+
+
+  // Обновляем щит
+  UpdateShield(DeltaTime);
+
+  // Обновляем перегрев лазера
+  UpdateLaserHeat(DeltaTime);
+
+  // Обновляем все активные эффекты
+  for i := 0 to MAX_IMPACTS - 1 do
+    FImpacts[i].Update(DeltaTime);
+end;
+
+procedure TSpaceShip.Render;
+var
+  i: integer;
+begin
+  // Рендерим эффект взрыва если он есть
+  if FExplosionEffect <> nil then
+    FExplosionEffect.Draw;
+
+  // Не рендерим мертвый корабль
+  if IsDead then Exit;
+
+  inherited Render;
+
+  // Рендерим все активные эффекты
+  for i := 0 to MAX_IMPACTS - 1 do
+    FImpacts[i].Draw();
+end;
+
+{ TPlayerShip }
+
+procedure TPlayerShip.Shoot;
+begin
+  inherited Shoot;
+  SetSoundVolume(LaserSound[FCurrentSoundLaser], FXSoundVolume);
+  PlaySound(LaserSound[FCurrentSoundLaser]);
+  Inc(FCurrentSoundLaser);
+  if (FCurrentSoundLaser >= MAX_LASER_SOUND - 1) then
+    FCurrentSoundLaser := 0;
+end;
+
+function TPlayerShip.GetEnableLight: Boolean;
+begin
+  Result := False;
+  if R3D_IsLightExist(FSearchlight) then
+  begin
+    FEnableLight := R3D_IsLightActive(FSearchlight);
+    Result := FEnableLight;
+  end;
+end;
+
+procedure TPlayerShip.SetEnableLight(AValue: Boolean);
+begin
+  if R3D_IsLightExist(FSearchlight) then
+  begin
+    R3D_SetLightActive(FSearchlight, AValue);
+    FEnableLight := AValue;
+  end;
+end;
+
+constructor TPlayerShip.Create(const AParent: TSpaceEngine;
+  ShipClass_: TShipClass);
+begin
+  inherited Create(AParent, ShipClass_);
+
+  FPrevWasMoving := False;
+  FIsMoving := False;
+  EngineAmbient.looping := True;
+  FCurrentSoundLaser := 0;
+  FCurrentSoundHit := 0;
+  FEnergyLowPlayed := False;
+  FEnableLight := False;
+  SetupLight;
+end;
+
+destructor TPlayerShip.Destroy;
+begin
+  if R3D_IsLightExist(FSearchlight) then
+    R3D_DestroyLight(FSearchlight);
+  inherited Destroy;
+end;
+
+procedure TPlayerShip.OnCollision(const Actor: TSpaceActor);
+begin
+  inherited OnCollision(Actor);
+
+  if (Actor is TSpaceActor) and not (Actor is TLaser) and not (Actor is TPLanet) then
+  begin
+    if not IsSoundPlaying(ShipHit) then
+    begin
+      SetSoundVolume(ShipHit, FXSoundVolume);
+      PlaySound(ShipHit);
+    end;
+  end;
+
+  if (Actor is TLaser) then
+  begin
+    SetSoundVolume(LaserHit, FXSoundVolume);
+    PlaySound(LaserHit);
+  end;
+
+  if (Actor is TPlanet) then
+  begin
+    SetSoundVolume(Warning, FXSoundVolume);
+    if not IsSoundPlaying(Warning) then  PlaySound(Warning);
+  end;
+
+
+end;
+
+procedure TPlayerShip.Update(const DeltaTime: Single);
+begin
+  inherited Update(DeltaTime);
+
+  if FSearchlight > 0 then
+  begin
+    R3D_SetLightDirection(FSearchlight, Self.GetForward);
+    R3D_SetLightPosition(FSearchlight, Vector3Add(Position, GetForward(1)));
+  end;
+
+
+
+
+  UpdateEngineSounds;
+end;
+
+procedure TPlayerShip.SetupLight;
+begin
+  if FSearchlight = 0 then
+  begin
+    FSearchlight := R3D_CreateLight(R3D_LIGHT_SPOT);
+    R3D_SetLightActive(FSearchlight, False);
+    R3D_SetLightColor(FSearchlight, WHITE);
+    R3D_SetLightRange(FSearchlight, 20.0);
+    R3D_SetLightInnerCutOff(FSearchlight, 20.0);
+    R3D_SetLightOuterCutOff(FSearchlight, 40.0);
+
+  end;
+end;
+
+procedure TPlayerShip.DrawUI;
+var
+  ShieldPercent, HullPercent: Single;
+  SpeedPercent: Single;
+  LaserHeatPercent: Single;
+  ShieldBarWidth, HullBarWidth, SpeedBarWidth, LaserBarWidth: Integer;
+  BarX, BarY: Integer;
+  ShieldColor: TColor;
+  HullColor: TColor;
+  SpeedColor: TColor;
+  LaserOverColor: TColor;
+  TextStr: string;
+  TextPos: TVector2;
+  TextSize: TVector2;
+  FontSize: Integer;
+  CurrentSpeed: Single;
+  BarHeight: Integer;
+begin
+  FontSize := FONT_SIZE;
+  BarHeight := 20;
+
+  ShieldPercent := GetShieldPercent;
+  HullPercent := GetHullPercent;
+  CurrentSpeed := GetSpeed() * 5;
+  SpeedPercent := CurrentSpeed / MaxSpeed;
+  LaserHeatPercent := GetLaserHeatPercent;
+
+  ShieldBarWidth := Min(Round(UI_BAR_WIDTH * ShieldPercent), UI_BAR_WIDTH);
+  HullBarWidth := Min(Round(UI_BAR_WIDTH * HullPercent), UI_BAR_WIDTH);
+  SpeedBarWidth := Min(Round(UI_BAR_WIDTH * SpeedPercent), UI_BAR_WIDTH);
+  LaserBarWidth := Min(Round(UI_BAR_WIDTH * LaserHeatPercent), UI_BAR_WIDTH);
+
+  BarX := GetScreenWidth() - UI_BAR_WIDTH - UI_BAR_PADDING;
+  BarY := UI_BAR_MARGIN_TOP;
+
+  // Цвета для щита
+  if ShieldPercent > 0.6 then
+    ShieldColor := BLUE
+  else if ShieldPercent > 0.3 then
+    ShieldColor := ORANGE
+  else
+    ShieldColor := RED;
+
+  // Цвета для корпуса
+  if HullPercent > 0.6 then
+    HullColor := FORESTGREEN
+  else if HullPercent > 0.3 then
+    HullColor := ORANGE
+  else
+    HullColor := RED;
+
+  // Цвета для скорости
+  if SpeedPercent > 0.7 then
+    SpeedColor := RED
+  else if SpeedPercent > 0.4 then
+    SpeedColor := ORANGE
+  else
+    SpeedColor := FORESTGREEN;
+
+  // ========== ПОЛОСКА ЩИТА ==========
+  DrawRectangle(BarX, BarY, UI_BAR_WIDTH, BarHeight, ColorCreate(40, 40, 40, 200));
+  if ShieldBarWidth > 0 then
+    DrawRectangle(BarX, BarY, ShieldBarWidth, BarHeight, ShieldColor);
+  DrawRectangleLines(BarX, BarY, UI_BAR_WIDTH, BarHeight, WHITE);
+
+  TextStr := Format('SHIELD: %.0f/%.0f', [FShieldHealth, SHIELD_MAX_HEALTH]);
+  TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
+  TextPos := Vector2Create(BarX + 10, BarY + (BarHeight - TextSize.y) / 2);
+  DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+
+  // ========== ПОЛОСКА КОРПУСА ==========
+  DrawRectangle(BarX, BarY + BarHeight + 5, UI_BAR_WIDTH, BarHeight, ColorCreate(40, 40, 40, 200));
+  if HullBarWidth > 0 then
+    DrawRectangle(BarX, BarY + BarHeight + 5, HullBarWidth, BarHeight, HullColor);
+  DrawRectangleLines(BarX, BarY + BarHeight + 5, UI_BAR_WIDTH, BarHeight, WHITE);
+
+  TextStr := Format('HULL: %.0f/%.0f', [FHullHealth, HULL_MAX_HEALTH]);
+  TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
+  TextPos := Vector2Create(BarX + 10, BarY + BarHeight + 5 + (BarHeight - TextSize.y) / 2);
+  DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+
+  // ========== ПОЛОСКА СКОРОСТИ ==========
+  DrawRectangle(BarX, BarY + (BarHeight + 5) * 2, UI_BAR_WIDTH, BarHeight, ColorCreate(40, 40, 40, 200));
+  if SpeedBarWidth > 0 then
+    DrawRectangle(BarX, BarY + (BarHeight + 5) * 2, SpeedBarWidth, BarHeight, SpeedColor);
+  DrawRectangleLines(BarX, BarY + (BarHeight + 5) * 2, UI_BAR_WIDTH, BarHeight, WHITE);
+
+  TextStr := Format('SPEED: %.1f / %.0f', [CurrentSpeed, MaxSpeed]);
+  TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
+  TextPos := Vector2Create(BarX + 10, BarY + (BarHeight + 5) * 2 + (BarHeight - TextSize.y) / 2);
+  DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+
+  // ========== ПОЛОСКА ПЕРЕГРЕВА ЛАЗЕРА ==========
+  // Выбираем цвет полосы в зависимости от нагрева
+  if FLaserHeat >= LASER_MAX_HEAT then
+    LaserOverColor := RED
+  else if FLaserHeat >= 85 then
+    LaserOverColor := RED
+  else if FLaserHeat > 50 then
+    LaserOverColor := ORANGE
+  else
+    LaserOverColor := FORESTGREEN;  // Зелёный для нормального режима
+
+  DrawRectangle(BarX, BarY + (BarHeight + 5) * 3, UI_BAR_WIDTH, BarHeight, ColorCreate(40, 40, 40, 200));
+  if LaserBarWidth > 0 then
+    DrawRectangle(BarX, BarY + (BarHeight + 5) * 3, LaserBarWidth, BarHeight, LaserOverColor);
+  DrawRectangleLines(BarX, BarY + (BarHeight + 5) * 3, UI_BAR_WIDTH, BarHeight, WHITE);
+
+  // Текст для лазера (всегда белый)
+  if FLaserHeat >= LASER_MAX_HEAT -5 then
+    TextStr := Format('LASER: OVERHEATED!', [FShootTimer])
+  else
+    TextStr := Format('LASER: %.0f/%.0f', [FLaserHeat, LASER_MAX_HEAT, FShootTimer]);
+
+  TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
+  TextPos := Vector2Create(BarX + 10, BarY + (BarHeight + 5) * 3 + (BarHeight - TextSize.y) / 2);
+
+  // Текст всегда белый
+  DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+
+  // ========== ДОПОЛНИТЕЛЬНЫЕ СООБЩЕНИЯ ==========
+  if not FShieldActive then
+  begin
+    TextStr := 'SHIELD OFFLINE';
+    TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
+    TextPos := Vector2Create(BarX + 10, BarY - TextSize.y - 5);
+    DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, RED);
+  end
+  else if FShieldRechargeTimer > 0 then
+  begin
+    TextStr := Format('RECHARGING: %.1f', [FShieldRechargeTimer]);
+    TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
+    TextPos := Vector2Create(BarX + 10, BarY - TextSize.y - 5);
+    DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, ORANGE);
+  end;
+end;
+
+procedure TPlayerShip.UpdateEngineSounds;
+var
+  MySpeed: Single;
+  SpeedThreshold: Single;
+begin
+  if FHullHealth < 0.1 then exit;
+
+  // Звук перегрева
+  if FIsOverheated and not FOverheatSoundPlayed then
+  begin
+    PlaySound(LaserOverheat);
+    FOverheatSoundPlayed := True;
+  end
+  else if not FIsOverheated then
+    FOverheatSoundPlayed := False;
+
+  // Проигрываем звук низкого здоровья
+   if (FHullHealth <= 20) and not FEnergyLowPlayed then
+   begin
+     PlaySound(EnergyLow);
+     FEnergyLowPlayed := True;
+   end;
+
+   // Если здоровье выше порога - сбрасываем флаг для следующего захода
+   if FHullHealth > 20 then
+     FEnergyLowPlayed := False;
+
+  if IsDead or FIsDying then
+  begin
+    if IsMusicStreamPlaying(EngineAmbient) then
+      StopMusicStream(EngineAmbient);
+    Exit;
+  end;
+
+  MySpeed := GetSpeed();
+  SpeedThreshold := 0.1;
+
+  FIsMoving := MySpeed > SpeedThreshold;
+
+  if FIsMoving and not FPrevWasMoving then
+  begin
+    SetSoundVolume(EngineSound[0], FXSoundVolume);
+    PlaySound(EngineSound[0]);
+
+    if not IsMusicStreamPlaying(EngineAmbient) then
+    begin
+      SetMusicVolume(EngineAmbient, 0.3 + (MySpeed / MaxSpeed) * 0.5);
+      PlayMusicStream(EngineAmbient);
+    end;
+  end
+  else if not FIsMoving and FPrevWasMoving then
+  begin
+    SetSoundVolume(EngineSound[1], FXSoundVolume);
+    PlaySound(EngineSound[1]);
+
+    if IsMusicStreamPlaying(EngineAmbient) then
+      StopMusicStream(EngineAmbient);
+  end;
+
+  if IsMusicStreamPlaying(EngineAmbient) then
+  begin
+    UpdateMusicStream(EngineAmbient);
+
+    if FIsMoving then
+      SetMusicVolume(EngineAmbient, (0.3 + (MySpeed / MaxSpeed) * 0.5) * FXSoundVolume);
+  end;
+
+  FPrevWasMoving := FIsMoving;
+end;
+
+end.
