@@ -56,6 +56,23 @@
         <UnitName Value="Dust"/>
       </Unit>
       <Unit>
+        <Filename Value="engine/uradio.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UnitName Value="uRadio"/>
+      </Unit>
+      <Unit>
+        <Filename Value="engine/GameSounds.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="engine/GameGraphics.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="units/uExhaust.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="engine/debugmenu.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
@@ -153,12 +170,12 @@
   <CompilerOptions>
     <Version Value="11"/>
     <Target>
-      <Filename Value="../binary/fplite$(TargetCPU)-$(TargetOS)"/>
+      <Filename Value="../binary/fplite"/>
     </Target>
     <SearchPaths>
       <IncludeFiles Value="$(ProjOutDir)"/>
       <Libraries Value="../binary"/>
-      <OtherUnitFiles Value="engine;screen;shaders;units;extra"/>
+      <OtherUnitFiles Value=".;engine;screen;shaders;units;extra"/>
       <UnitOutputDirectory Value="../temp/$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <CodeGeneration>

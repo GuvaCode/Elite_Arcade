@@ -85,44 +85,43 @@ end;
 
 constructor TSpaceStation.Create(const AParent: TSpaceEngine; StationClass: TStationClass);
 var
-  i: Integer; Model: Pr3d_Model;
+  i: Integer;
 begin
   inherited Create(AParent);
 
   case StationClass of
     stcCoriolis:
       begin
-        SetModelWithEnhancedByName('data/models/stations/coriolis.glb',
-        'data/models/stations/coriolis_collider.glb');
-        EnhancedCollider :=CreateEnhancedColliderFromModel(EnhancedModel);// := ;
+        LoadModelFromFile('data/models/stations/coriolis.glb', true);
+       // EnhancedCollider :=CreateEnhancedColliderFromModel(EnhancedModel);// := ;
       end;
 
     stcHermit:
       begin
-        SetModelWithEnhancedByName('data/models/stations/hermit.glb',
-        'data/models/stations/hermit_collider.glb');
+        LoadModelFromFile('data/models/stations/hermit.glb', true);
+        //'data/models/stations/hermit_collider.glb');
        // ActorModel := StationHermit;
        // EnhancedModel := HermitCollider;
       end;
 
     stcDodo:
       begin
-        SetModelWithEnhancedByName('data/models/stations/dodo.glb',
-        'data/models/stations/dodo_collider.glb');
+        LoadModelFromFile('data/models/stations/dodo.glb', true);
+       // 'data/models/stations/dodo_collider.glb');
        // ActorModel := StationDodo;
        // EnhancedModel := DodoCollider;
       end;
 
     stcIco:
       begin
-       SetModelWithEnhancedByName('data/models/stations/ico.glb',
-        'data/models/stations/ico_collider.glb');
+       LoadModelFromFile('data/models/stations/ico.glb', true);
+       // 'data/models/stations/ico_collider.glb');
       //  ActorModel := StationIco;
        // EnhancedModel := IcoCollider;
       end;
   end;
 
-  EnhancedCollider := CreateEnhancedColliderFromModel(EnhancedModel);
+  //EnhancedCollider := CreateEnhancedColliderFromModel(EnhancedModel);
   FStationClass := StationClass;
   ColliderType :=  ctMesh;
 
@@ -134,31 +133,28 @@ begin
   AlignToHorizon := False;
   MaxSpeed := 0;
   IsStatic := True;
-  self.ShipType:=Station;
+  ShipType := Station;
 
   // Настройка материалов модели после загрузки
-  Model := nil;
-  try
-    if Assigned(Engine) and Assigned(Engine.ModelManager) then
-      Model := Engine.ModelManager.GetModel(ModelRef);
 
-    if (Model <> nil) and (Model^.materialCount >= 0) then
+  try
+    if self.Model.materialCount >= 0 then
     begin
       // Настройка ORM параметров для всех материалов
-      for i := 0 to Model^.materialCount - 1 do
+      for i := 0 to Model.materialCount - 1 do
       begin
         // Можно настроить металличность, шероховатость и т.д.
-        Model^.materials[i].orm.occlusion := MAT_OCCLUSION;
-        Model^.materials[i].orm.roughness := MAT_ROUGHESS;
-        Model^.materials[i].orm.metalness := MAT_MEATALNESS;
+        Model.materials[i].orm.occlusion := MAT_OCCLUSION;
+        Model.materials[i].orm.roughness := MAT_ROUGHESS;
+        Model.materials[i].orm.metalness := MAT_MEATALNESS;
       end;
     end;
 
-    if (Model <> nil) and (Model^.materialCount > 0) and (FStationClass = stcHermit) then
+    if (Model.materialCount > 0) and (FStationClass = stcHermit) then
     begin // если отшельник меняем основной материал
-      Model^.materials[2].orm.occlusion := ASTEROID_MAT_OCCLUSION;
-      Model^.materials[2].orm.roughness := ASTEROID_MAT_ROUGHESS;
-      Model^.materials[2].orm.metalness := ASTEROID_MAT_MEATALNESS;
+      Model.materials[2].orm.occlusion := ASTEROID_MAT_OCCLUSION;
+      Model.materials[2].orm.roughness := ASTEROID_MAT_ROUGHESS;
+      Model.materials[2].orm.metalness := ASTEROID_MAT_MEATALNESS;
 
     end;
   except
@@ -195,35 +191,32 @@ const
 var
   PulseFactor: Single;
   i: Integer;
-  Model: PR3D_Model;
+
 begin
   inherited Update(DeltaTime);
   RotateLocalEuler(Vector3Create(0, 0, 1), 2 * DeltaTime);
 
   PulseFactor := (Sin(GetTime() * (PI / PulseDuration)) + 1) * 3;
 
-  if Assigned(Engine.ModelManager) then
-    Model := Engine.ModelManager.GetModel(ModelRef)
-  else
-    Model := nil;
+
 
   case FStationClass of
     stcCoriolis:
       begin
-        Model^.materials[3].emission.color := RED;
-        Model^.materials[3].emission.energy := Lerp(MinEnergy, MaxEnergy, PulseFactor);
+        Model.materials[3].emission.color := RED;
+        Model.materials[3].emission.energy := Lerp(MinEnergy, MaxEnergy, PulseFactor);
       end;
 
     stcDodo:
       begin
-        Model^.materials[2].emission.color := WHITE;
-        Model^.materials[2].emission.energy := Lerp(MinEnergy, MaxEnergy, PulseFactor);
+        Model.materials[2].emission.color := WHITE;
+        Model.materials[2].emission.energy := Lerp(MinEnergy, MaxEnergy, PulseFactor);
       end;
 
     stcIco:
       begin
-        Model^.materials[1].emission.color := WHITE;
-        Model^.materials[1].emission.energy := Lerp(MinEnergy, MaxEnergy, PulseFactor);
+        Model.materials[1].emission.color := WHITE;
+        Model.materials[1].emission.energy := Lerp(MinEnergy, MaxEnergy, PulseFactor);
       end;
   end;
 

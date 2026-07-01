@@ -225,7 +225,9 @@ begin
 
   FAmbientCustom := R3D_GenAmbientMap(FSkyCustom, R3D_AMBIENT_ILLUMINATION or R3D_AMBIENT_REFLECTION);
 
+  FBackGrounds.color := SKYBLUE;
   FBackGrounds.energy := 1.0;
+  FAmbients.color := DARKGRAY;
   FAmbients.energy := 1.0;
   FAmbients.map := FAmbientCustom;
   FBackGrounds.sky := FSkyCustom;
@@ -271,9 +273,9 @@ begin
     FLight := R3D_CreateLight(R3D_LIGHT_DIR);
 
   R3D_SetLightDirection(FLight, FSunDirection);
-  R3D_SetLightActive(FLight, True);
+  R3D_EnableLight(FLight);
   R3D_SetLightEnergy(FLight, 0.8);
-  R3D_SetLightColorV(FLight, FSunColor);
+  R3D_SetLightColorLinear(FLight, FSunColor);
 
 
   R3D_SetShadowUpdateMode(FLight, R3D_SHADOW_UPDATE_CONTINUOUS);

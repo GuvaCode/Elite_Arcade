@@ -7,38 +7,29 @@ uses
   raylib, rayMath;
 
 type
-  { TVertex4 - локальные координаты радара }
-  TVertex4 = record
-    x, y, z, w: Single;
-  end;
-
-  { TWorldLabel - метка объекта }
   TWorldLabel = record
     Actor: TSpaceActor;
-    Projected: TVertex4;
+    RelativePos: TVector3;
     Distance: Single;
-    HeightDiff: Single;
   end;
 
-  { TRadar - радар в стиле Oolite + индикатор планеты }
   TRadar = class
   private
     FEngine: TSpaceEngine;
     FPlayer: TSpaceActor;
-    FPlanet: TSpaceActor;       // Основная планета/станция
+    FPlanet: TSpaceActor;
     FMaxRange: Single;
     FRadarSize: Integer;
     FRadarMargin: Integer;
     FZoomLevel: Integer;
-    FRadarColor: TColorB;       // Замена AlertLevel на прямой цвет
+    FRadarColor: TColorB;
     FVisibleObjects: array of TWorldLabel;
 
-    procedure DrawRadarBackground;
-    procedure DrawPlanetCompass(cx, cy, radius: Integer; right, forward: TVector3; radarColor: TColorB);
-    function GetObjectColor(Objects: TActorType; var IsHostile: Boolean): TColorB;
-    function ProjectPoint(relativePos: TVector3; right, forward: TVector3): TVertex4;
+    procedure DrawScannerGrid(cx, cy: Integer; ww, hh: Single; cameraFovy: Single);
+    procedure DrawCompass(cx, cy: Integer; compassSize: Single);
+    procedure DrawLollipops(cx, cy: Integer; ww, hh, zFactor, yFactor, upscale: Single);
+    function GetObjectColor(ShipType: TActorType; flash: Boolean): TColorB;
     function IsRadarVisibleType(ShipType: TActorType): Boolean;
-    procedure DrawRadarPoints;
   public
     constructor Create(AEngine: TSpaceEngine);
     destructor Destroy; override;
@@ -63,19 +54,17 @@ type
 
 implementation
 
-{ TRadar }
-
 constructor TRadar.Create(AEngine: TSpaceEngine);
 begin
   inherited Create;
   FEngine := AEngine;
   FPlayer := nil;
   FPlanet := nil;
-  FMaxRange := 600;
+  FMaxRange := 250;
   FRadarSize := 240;
   FRadarMargin := 20;
   FZoomLevel := 1;
-  FRadarColor := ColorCreate(0, 200, 0, 200);  // Default green
+  FRadarColor := ColorCreate(0, 200, 0, 200);
   SetLength(FVisibleObjects, 0);
 end;
 
@@ -104,35 +93,20 @@ end;
 
 procedure TRadar.ZoomIn;
 begin
-  if FZoomLevel < 4 then
-  begin
-    Inc(FZoomLevel);
-    FMaxRange := 600 * FZoomLevel;
-  end;
+  if FMaxRange < 500 then
+    FMaxRange := FMaxRange + 50;
 end;
 
 procedure TRadar.ZoomOut;
 begin
-  if FZoomLevel > 1 then
-  begin
-    Dec(FZoomLevel);
-    FMaxRange := 600 * FZoomLevel;
-  end;
+  if FMaxRange > 100 then
+    FMaxRange := FMaxRange - 50;
 end;
 
 procedure TRadar.ResetZoom;
 begin
   FZoomLevel := 1;
-  FMaxRange := 600;
-end;
-
-{ Ортогональная проекция относительно носа корабля }
-function TRadar.ProjectPoint(relativePos: TVector3; right, forward: TVector3): TVertex4;
-begin
-  Result.x := Vector3DotProduct(relativePos, right);
-  Result.y := Vector3DotProduct(relativePos, forward);
-  Result.z := 0;
-  Result.w := Vector3Length(relativePos);
+  FMaxRange := 250;
 end;
 
 function TRadar.IsRadarVisibleType(ShipType: TActorType): Boolean;
@@ -145,17 +119,20 @@ procedure TRadar.Update(Camera: TSpaceCamera);
 var
   i, objCount: Integer;
   actor: TSpaceActor;
-  relativePos, forward, right: TVector3;
+  relativePos, localPos: TVector3;
+  fwd, right, up: TVector3;
   distance: Single;
 begin
+  // Зум клавишами +/-
+  if IsKeyReleased(KEY_EQUAL) or IsKeyReleased(KEY_KP_ADD) then ZoomIn;
+  if IsKeyReleased(KEY_MINUS) or IsKeyReleased(KEY_KP_SUBTRACT) then ZoomOut;
+
   if (FPlayer = nil) or (FEngine = nil) then Exit;
 
-  forward := Vector3Subtract(Camera.Camera.target, Camera.Camera.position);
-  forward := Vector3Normalize(forward);
-  right   := Vector3CrossProduct(forward, Camera.Camera.up);
-  right   := Vector3Normalize(right);
+  fwd  := FPlayer.GetForward();
+  right := FPlayer.GetRight();
+  up   := FPlayer.GetUp();
 
-  // Авто-поиск планеты/станции, если не назначена
   if FPlanet = nil then
   begin
     for i := 0 to FEngine.Count - 1 do
@@ -169,14 +146,12 @@ begin
     end;
   end;
 
-  // Первый проход: подсчёт видимых объектов с учётом фильтра
   objCount := 0;
   for i := 0 to FEngine.Count - 1 do
   begin
     actor := TSpaceActor(FEngine.Items[i]);
     if (actor = nil) or (actor = FPlayer) or not IsRadarVisibleType(actor.ShipType) then
       Continue;
-
     relativePos := Vector3Subtract(actor.Position, FPlayer.Position);
     if Vector3Length(relativePos) <= FMaxRange then
       Inc(objCount);
@@ -185,7 +160,6 @@ begin
   SetLength(FVisibleObjects, objCount);
   objCount := 0;
 
-  // Второй проход: заполнение массива
   for i := 0 to FEngine.Count - 1 do
   begin
     actor := TSpaceActor(FEngine.Items[i]);
@@ -197,217 +171,263 @@ begin
 
     if distance <= FMaxRange then
     begin
+      localPos.x := Vector3DotProduct(relativePos, right);
+      localPos.y := Vector3DotProduct(relativePos, up);
+      localPos.z := Vector3DotProduct(relativePos, fwd);
+
       FVisibleObjects[objCount].Actor := actor;
       FVisibleObjects[objCount].Distance := distance;
-      FVisibleObjects[objCount].HeightDiff := relativePos.y;
-      FVisibleObjects[objCount].Projected := ProjectPoint(relativePos, right, forward);
+      FVisibleObjects[objCount].RelativePos := localPos;
       Inc(objCount);
     end;
   end;
 end;
 
-function TRadar.GetObjectColor(Objects: TActorType; var IsHostile: Boolean): TColorB;
+function TRadar.GetObjectColor(ShipType: TActorType; flash: Boolean): TColorB;
 begin
-  IsHostile := False;
-  case Objects of
-    Unknow:   Result := GRAY;
-    Asteroid: Result := ColorCreate(139, 69, 19, 255);
-    Police:   Result := BLUE;
-    Station:  Result := GREEN;
-    Neutral:  Result := SKYBLUE;
-    Traider:  Result := GOLD;
-    Pirate:   begin Result := RED; IsHostile := True; end;
-    Missle:   begin Result := ORANGE; IsHostile := True; end;
-    Beacon:   Result := YELLOW;
-    Container:Result := ColorCreate(160, 82, 45, 255);
-    Enemy:    begin Result := MAGENTA; IsHostile := True; end;
-    Wanted:   begin Result := ColorCreate(255, 69, 0, 255); IsHostile := True; end;
-  else Result := YELLOW;
+  case ShipType of
+    Unknow:    Result := GRAY;
+    Asteroid:  Result := ColorCreate(230, 230, 230, 255);
+    Police:    begin
+                 if flash then
+                   Result := ColorCreate(255, 0, 128, 255)
+                 else
+                   Result := ColorCreate(128, 0, 255, 255);
+               end;
+    Station:   Result := GREEN;
+    Neutral:   Result := YELLOW;
+    Traider:   Result := YELLOW;
+    Pirate:    Result := ColorCreate(255, 64, 0, 255);
+    Missle:    Result := ColorCreate(0, 255, 255, 255);
+    Beacon:    begin
+                 if flash then
+                   Result := GREEN
+                 else
+                   Result := YELLOW;
+               end;
+    Container: Result := ColorCreate(230, 230, 230, 255);
+    Enemy:     Result := ColorCreate(255, 64, 0, 255);
+    Wanted:    Result := ColorCreate(255, 64, 0, 255);
+  else
+    Result := YELLOW;
   end;
 end;
 
-{ Отрисовка эллиптического фона }
-procedure TRadar.DrawRadarBackground;
+procedure TRadar.DrawScannerGrid(cx, cy: Integer; ww, hh: Single; cameraFovy: Single);
 var
-  centerX, centerY, radiusX, radiusY: Integer;
-  i: Integer;
-  gridColor: TColorB;
+  gridColor, dimColor: TColorB;
+  kmScan, hdiv, wdiv, h1, w1: Single;
+  i, ii: Integer;
+  fovTan, fovCos, fovSin: Single;
 begin
-  centerX := GetScreenWidth - FRadarSize div 2 - FRadarMargin;
-  centerY := GetScreenHeight - (FRadarSize div 4) - FRadarMargin;
-  radiusX := FRadarSize div 2;
-  radiusY := FRadarSize div 4;
-
   gridColor := FRadarColor;
+  dimColor := ColorCreate(gridColor.r, gridColor.g, gridColor.b, 90);
 
-  DrawEllipse(centerX, centerY, radiusX, radiusY, ColorCreate(0, 0, 0, 100));
-  DrawEllipseLines(centerX, centerY, radiusX, radiusY, gridColor);
+  DrawEllipseLines(cx, cy, Round(ww), Round(hh), ColorCreate(gridColor.r, gridColor.g, gridColor.b, 255));
 
-  for i := 1 to 3 do
-    DrawEllipseLines(centerX, centerY, (radiusX * i) div 3, (radiusY * i) div 3,
-                     ColorCreate(gridColor.r, gridColor.g, gridColor.b, 90));
+  DrawLine(Round(cx - ww), Round(cy), Round(cx + ww), Round(cy),
+    ColorCreate(gridColor.r, gridColor.g, gridColor.b, 140));
+  DrawLine(Round(cx), Round(cy - hh), Round(cx), Round(cy + hh),
+    ColorCreate(gridColor.r, gridColor.g, gridColor.b, 140));
 
-  DrawLine(centerX - radiusX, centerY, centerX + radiusX, centerY,
-           ColorCreate(gridColor.r, gridColor.g, gridColor.b, 140));
-  DrawLine(centerX, centerY - radiusY, centerX, centerY + radiusY,
-           ColorCreate(gridColor.r, gridColor.g, gridColor.b, 140));
+  kmScan := 0.001 * FMaxRange / FZoomLevel;
+  if kmScan > 0 then
+  begin
+    hdiv := hh / kmScan;
+    wdiv := ww * 0.25 / kmScan;
 
-  DrawText('F', centerX - 3, centerY - radiusY + 5, 8, gridColor);
-  DrawText('B', centerX - 3, centerY + radiusY - 12, 8, gridColor);
-  DrawText('R', centerX + radiusX - 10, centerY - 4, 8, gridColor);
-  DrawText('L', centerX - radiusX + 4, centerY - 4, 8, gridColor);
+    if wdiv < 4.0 then
+    begin
+      wdiv := wdiv * 2.0;
+      ii := 5;
+    end
+    else
+      ii := 1;
 
-  DrawText(PChar(TextFormat('%dkm', Round(FMaxRange))),
-           centerX - 12, centerY + radiusY + 5, 8, gridColor);
+    i := ii;
+    while (2.0 * hdiv * i) < hh do
+    begin
+      h1 := i * hdiv;
+      w1 := wdiv;
+      if (i mod 5) = 0 then
+        w1 := w1 * 2.5;
+      if (i mod 10) = 0 then
+        w1 := w1 * 2.0;
+      if w1 > 3.5 then
+      begin
+        DrawLine(Round(cx - w1), Round(cy + h1), Round(cx + w1), Round(cy + h1), dimColor);
+        DrawLine(Round(cx - w1), Round(cy - h1), Round(cx + w1), Round(cy - h1), dimColor);
+      end;
+      i := i + ii;
+    end;
+  end;
 
-  // Индикатор игрока в центре
-  DrawRectangle(centerX - 3, centerY - 3, 6, 6, gridColor);
+  fovTan := math.Tan(cameraFovy * 0.5 * DEG2RAD);
+  fovCos := 1.0 / Sqrt(1.0 + fovTan * fovTan);
+  fovSin := fovTan * fovCos;
+
+  DrawLine(cx, cy, Round(cx - ww * fovSin), Round(cy - hh * fovCos),
+    ColorCreate(FRadarColor.r, FRadarColor.g, FRadarColor.b, 80));
+  DrawLine(cx, cy, Round(cx + ww * fovSin), Round(cy - hh * fovCos),
+    ColorCreate(FRadarColor.r, FRadarColor.g, FRadarColor.b, 80));
+
+  DrawText('F', cx - 3, Round(cy - hh + 5), 8, gridColor);
+  DrawText('B', cx - 3, Round(cy + hh - 12), 8, gridColor);
+  DrawText('R', Round(cx + ww - 10), cy - 4, 8, gridColor);
+  DrawText('L', Round(cx - ww + 4), cy - 4, 8, gridColor);
+
+  DrawText(PChar(TextFormat('%dm', Round(FMaxRange))),
+    cx - 12, Round(cy + hh + 5), 8, gridColor);
+
+  DrawRectangle(cx - 3, cy - 3, 6, 6, gridColor);
 end;
 
-{ ИНДИКАТОР ПЛАНЕТЫ (Oolite-style) с определением спереди/сзади }
-procedure TRadar.DrawPlanetCompass(cx, cy, radius: Integer; right, forward: TVector3; radarColor: TColorB);
+procedure TRadar.DrawCompass(cx, cy: Integer; compassSize: Single);
 var
-  rel: TVector3;
-  px, py, dist, scale, sx, sy, dx, dy, val: Single;
+  rel, localPos, fwd, right, up: TVector3;
+  px, py, dist: Single;
+  blipX, blipY: Single;
   isFront: Boolean;
+  blipColor, circleColor: TColorB;
+  w1, w3, h1, h3: Single;
+  blipRadius: Single;
 begin
   if FPlanet = nil then Exit;
 
-  // Проекция положения планеты
   rel := Vector3Subtract(FPlanet.Position, FPlayer.Position);
   dist := Vector3Length(rel);
-  px := Vector3DotProduct(rel, right);
-  py := Vector3DotProduct(rel, forward);
 
-  // Определяем: планета спереди (dot > 0) или сзади
-  isFront := py > 0;
+  fwd  := FPlayer.GetForward();
+  right := FPlayer.GetRight();
+  up   := FPlayer.GetUp();
 
-  scale := radius / FMaxRange;
-  sx := cx + px * scale;
-  sy := cy - py * scale;
+  localPos.x := Vector3DotProduct(rel, right);
+  localPos.y := Vector3DotProduct(rel, up);
+  localPos.z := Vector3DotProduct(rel, fwd);
 
-  // Ограничение по кругу
-  dx := sx - cx; dy := sy - cy;
-  val := dx*dx + dy*dy;
-  if val > radius*radius then
+  w1 := compassSize * 0.125;
+  w3 := compassSize * 0.375;
+  h1 := compassSize * 0.125;
+  h3 := compassSize * 0.375;
+
+  DrawCircleLines(cx, cy, Round(compassSize), FRadarColor);
+
+  DrawLine(Round(cx - w1), cy, Round(cx - w3), cy,
+    ColorCreate(FRadarColor.r, FRadarColor.g, FRadarColor.b, 128));
+  DrawLine(Round(cx + w1), cy, Round(cx + w3), cy,
+    ColorCreate(FRadarColor.r, FRadarColor.g, FRadarColor.b, 128));
+  DrawLine(cx, Round(cy - h1), cx, Round(cy - h3),
+    ColorCreate(FRadarColor.r, FRadarColor.g, FRadarColor.b, 128));
+  DrawLine(cx, Round(cy + h1), cx, Round(cy + h3),
+    ColorCreate(FRadarColor.r, FRadarColor.g, FRadarColor.b, 128));
+
+  if dist > 0.001 then
   begin
-    scale := radius / Sqrt(val);
-    sx := cx + dx * scale;
-    sy := cy + dy * scale;
-  end;
-
-  // Фон и рамка
-  DrawCircle(cx, cy, radius, ColorCreate(0, 0, 0, 180));
-  DrawCircleLines(cx, cy, radius, radarColor);
-
-  // Перекрестие
-  DrawLine(cx - radius, cy, cx + radius, cy, ColorCreate(radarColor.r, radarColor.g, radarColor.b, 150));
-  DrawLine(cx, cy - radius, cx, cy + radius, ColorCreate(radarColor.r, radarColor.g, radarColor.b, 150));
-
-  // Подпись
-  DrawText('PLN', cx - 9, cy - radius - 12, 7, radarColor);
-
-  // Маркер планеты
-  if isFront then
-  begin
-    // Спереди: полностью залитый круг
-    DrawCircle(Round(sx), Round(sy), 4, radarColor);
-    DrawCircle(Round(sx), Round(sy), 2, BLACK);
+    px := localPos.x / dist;
+    py := localPos.y / dist;
   end
   else
   begin
-    // Сзади: только контур (как было)
-    DrawCircle(Round(sx), Round(sy), 3, radarColor);
-    DrawCircle(Round(sx), Round(sy), 1, BLACK);
+    px := 0;
+    py := 0;
   end;
 
-  // Дистанция
-  DrawText(PChar(TextFormat('%.0f', dist)), cx - 8, cy + radius + 4, 7, radarColor);
+  blipX := cx + px * compassSize * 0.4;
+  blipY := cy - py * compassSize * 0.4;
+
+  isFront := localPos.z > 0;
+  blipRadius := compassSize * 0.2;
+
+  if isFront then
+  begin
+    circleColor := GREEN;
+    blipColor := ColorCreate(0, 255, 0, 190);
+    DrawCircle(Round(blipX), Round(blipY), Round(blipRadius), blipColor);
+    DrawCircleLines(Round(blipX), Round(blipY), Round(blipRadius), circleColor);
+  end
+  else
+  begin
+    circleColor := RED;
+    DrawCircleLines(Round(blipX), Round(blipY), Round(blipRadius), circleColor);
+  end;
+
+  DrawText('PLN', cx - 9, Round(cy - compassSize - 12), 7, FRadarColor);
+  DrawText(PChar(TextFormat('%.0f', dist)), cx - 8, Round(cy + compassSize + 4), 7, FRadarColor);
 end;
 
-{ Отрисовка меток: квадраты + линии высоты + эллиптический clamp }
-procedure TRadar.DrawRadarPoints;
+procedure TRadar.DrawLollipops(cx, cy: Integer; ww, hh, zFactor, yFactor, upscale: Single);
 var
   i: Integer;
-  centerX, centerY, radiusX, radiusY: Integer;
-  screenX, screenY, dx, dy: Single;
-  color: TColorB;
-  IsHostile: Boolean;
-  size, lineLen: Integer;
-  val, scale: Single;
+  x1, y1, y2: Single;
+  blipX, blipY, groundY: Single;
+  color, tailColor: TColorB;
+  dx, dy, val, s: Single;
+  flash: Boolean;
 begin
-  centerX := GetScreenWidth - FRadarSize div 2 - FRadarMargin;
-  centerY := GetScreenHeight - (FRadarSize div 4) - FRadarMargin;
-  radiusX := FRadarSize div 2;
-  radiusY := FRadarSize div 4;
+  flash := (Trunc(GetTime() * 4) mod 2) = 0;
 
   for i := 0 to Length(FVisibleObjects) - 1 do
     with FVisibleObjects[i] do
     begin
       if Distance > FMaxRange then Continue;
 
-      color := GetObjectColor(Actor.ShipType, IsHostile);
-      // Больше не применяем модификацию по AlertLevel - используем цвет как есть
+      color := GetObjectColor(Actor.ShipType, flash);
 
-      screenX := centerX + (Projected.x / FMaxRange) * radiusX;
-      screenY := centerY - (Projected.y / FMaxRange) * radiusY;
+      x1 := RelativePos.x * upscale;
+      y1 := zFactor * RelativePos.z * upscale;
+      y2 := y1 + yFactor * RelativePos.y * upscale;
 
-      // Эллиптическое ограничение
-      dx := screenX - centerX;
-      dy := screenY - centerY;
-      val := (dx/radiusX)*(dx/radiusX) + (dy/radiusY)*(dy/radiusY);
+      blipX := cx + x1;
+      blipY := cy - y2;
+      groundY := cy - y1;
+
+      dx := blipX - cx;
+      dy := blipY - cy;
+      val := (dx / ww) * (dx / ww) + (dy / hh) * (dy / hh);
       if val > 1.0 then
       begin
-        scale := 1.0 / Sqrt(val);
-        dx := dx * scale;
-        dy := dy * scale;
-        screenX := centerX + dx;
-        screenY := centerY + dy;
+        s := 1.0 / Sqrt(val);
+        blipX := cx + dx * s;
+        blipY := cy + dy * s;
+        groundY := cy + (groundY - cy) * s;
       end;
 
-      size := Max(3, Round(6 * (1 - Distance / FMaxRange)));
-      DrawRectangle(Round(screenX) - size div 2, Round(screenY) - size div 2,
-                    size, size, color);
+      DrawRectangle(Round(blipX - 2), Round(blipY), 5, 3,
+        ColorCreate(color.r, color.g, color.b, 255));
 
-      if Abs(HeightDiff) > 10.0 then
-      begin
-        lineLen := Round(Clamp(Abs(HeightDiff) / 25.0, 5, 18));
-        if HeightDiff > 0 then
-          DrawLineEx(Vector2Create(screenX, screenY),
-                     Vector2Create(screenX, screenY + lineLen), 1.5, color)
-        else
-          DrawLineEx(Vector2Create(screenX, screenY),
-                     Vector2Create(screenX, screenY - lineLen), 1.5, color);
-      end;
+      tailColor := ColorCreate(color.r, color.g, color.b, Round(color.a * 0.3333));
+      if Round(blipY) <> Round(groundY) then
+        DrawRectangle(Round(blipX), Round(Min(blipY, groundY)), 2,
+          Round(Abs(blipY - groundY)), tailColor);
     end;
 end;
 
 procedure TRadar.Draw(Camera: TSpaceCamera);
 var
-  centerX, centerY, radiusX, radiusY: Integer;
-  forward, right: TVector3;
+  centerX, centerY: Integer;
+  radiusX, radiusY: Integer;
+  ww, hh, zFactor, yFactor, upscale: Single;
 begin
   if (FPlayer = nil) or (FEngine = nil) then Exit;
 
   Update(Camera);
-  DrawRadarBackground;
 
   centerX := GetScreenWidth - FRadarSize div 2 - FRadarMargin;
   centerY := GetScreenHeight - (FRadarSize div 4) - FRadarMargin;
   radiusX := FRadarSize div 2;
   radiusY := FRadarSize div 4;
 
-  // Векторы для компаса (те же, что и для радара)
-  forward := Vector3Subtract(Camera.Camera.target, Camera.Camera.position);
-  forward := Vector3Normalize(forward);
-  right   := Vector3CrossProduct(forward, Camera.Camera.up);
-  right   := Vector3Normalize(right);
+  ww := radiusX * 1.0;
+  hh := radiusY * 1.0;
 
-  // Рисуем индикатор планеты слева внизу от эллипса
-  DrawPlanetCompass(centerX - radiusX - 30, centerY, 18, right, forward, FRadarColor);
+  zFactor := hh / ww;
+  yFactor := 1.0 - Sqrt(zFactor);
+  upscale := ww / FMaxRange;
 
-  // Метки объектов (поверх компаса и фона)
-  DrawRadarPoints;
+  DrawEllipse(centerX, centerY, radiusX, radiusY, ColorCreate(0, 0, 0, 100));
+  DrawScannerGrid(centerX, centerY, ww, hh, Camera.GetFovy);
+  DrawLollipops(centerX, centerY, ww, hh, zFactor, yFactor, upscale);
+  DrawCompass(centerX - radiusX - 30, centerY, 18);
 end;
 
 end.

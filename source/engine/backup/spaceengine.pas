@@ -5,15 +5,14 @@ unit SpaceEngine;
 interface
 
 uses
-  raylib, raymath, rlgl, Math, DigestMath,
-  Classes, SysUtils, r3d, Dust, Enhanced, ModelManager;
+  raylib, raymath, rlgl, Math, DigestMath, Classes, SysUtils, r3d, Dust, Enhanced, ModelManager;
 
 var
   GlobalModelManager: TModelManager; // Глобальный менеджер моделей
 
 type
   TColliderType = (ctSphere, ctCapsule, ctMesh);   // Типы коллайдеров для столкновений
-  TActorType = (Unknow, Asteroid, Boulder, Police, Station, Neutral, Traider, Pirate, Missle, Beacon, Container, Enemy, Wanted, Planet);  // Типы космических объектов/кораблей
+  TActorType = (Unknow, Asteroid, Police, Station, Neutral, Traider, Pirate, Missle, Beacon, Container, Enemy, Wanted);  // Типы космических объектов/кораблей
   TCapsuleVector = (cvForward, cvUp);
   // Затычка классов для взаимных ссылок
   TSpaceActor = class;
@@ -140,7 +139,12 @@ type
      FProjection: TVector4;       // Проекционные параметры
      FActorType: TActorType;      // Тип корабля/объекта
      // Плавные значения ввода управления
-
+     FSmoothForward: Single;
+     FSmoothLeft: Single;
+     FSmoothUp: Single;
+     FSmoothPitchDown: Single;
+     FSmoothRollRight: Single;
+     FSmoothYawLeft: Single;
      FPosition: TVector3;         // Позиция в мире
      FRotation: TQuaternion;      // Вращение (кватернион)
      FScale: Single;              // Масштаб
@@ -173,12 +177,7 @@ type
      function CheckCollisionSimple(const Other: TSpaceActor): Boolean;
      function GetWorldAABB: TBoundingBox;
    public
-     FSmoothForward: Single;
-     FSmoothLeft: Single;
-     FSmoothUp: Single;
-     FSmoothPitchDown: Single;
-     FSmoothRollRight: Single;
-     FSmoothYawLeft: Single;
+
      // Входные значения управления
      InputForward: Single;
      InputLeft: Single;
@@ -202,8 +201,6 @@ type
      procedure Update(const DeltaTime: Single); virtual;
      // Отрисовка актора
      procedure Render; virtual;
-     // Функция для получения общего радиуса (для broad phase)
-     function GetBroadRadius: Single;
      // Получение вектора "вперед"
      function GetForward:TVector3;
      // Получение вектора "вперед" с заданной дистанцией
@@ -240,8 +237,7 @@ type
      procedure RotationToActor(targetActor: TSpaceActor; z_axis: boolean = false; deflection: Single = 0.05);
      // Поворот к заданному вектору
      procedure RotationToVector(target: TVector3; z_axis: boolean = false; deflection: Single = 0.05);
-     procedure RotateTowards(target: TVector3; maxDegreesPerSecond: Single; deltaTime: Single);
-
+     procedure RotationToVectorAdvanced(target: TVector3; maxYawRate, maxPitchRate: Single; deltaTime: Single);
      procedure SetModelByName(const ModelPath: string; Flags: R3D_ImportFlags = 0); // manager
      procedure SetModelWithEnhancedByName(const ModelPath: string; const EnhancedModelPath: string = ''; Flags: R3D_ImportFlags = 0); // manager
      // Загрузить новую независимую копию модели из файла (без кэширования)
@@ -666,7 +662,7 @@ begin
   end;
 end;}
 // Проверка столкновений между всеми акторами (улучшенная версия)
-{procedure TSpaceEngine.Collision;
+procedure TSpaceEngine.Collision;
 var
   i, j: Integer;
   actor1, actor2: TSpaceActor;
@@ -726,60 +722,8 @@ begin
       actor1.Collision(actor2);
     end;
   end;
-end; }
-procedure TSpaceEngine.Collision;
-var
-  i, j: Integer;
-  actor1, actor2: TSpaceActor;
-  distSq, minDistSq: Single;
-  radius1, radius2: Single;
-begin
-  // Шаг 1: Собираем потенциальные пары через пространственное хэширование
-  for i := 0 to FActorList.Count - 2 do
-  begin
-    actor1 := TSpaceActor(FActorList[i]);
-    if actor1.IsDead or not actor1.DoCollision then Continue;
-
-    radius1 := actor1.GetBroadRadius;
-
-    for j := i + 1 to FActorList.Count - 1 do
-    begin
-      actor2 := TSpaceActor(FActorList[j]);
-      if actor2.IsDead or not actor2.DoCollision then Continue;
-
-      radius2 := actor2.GetBroadRadius;
-      minDistSq := Sqr(radius1 + radius2);
-      distSq := Vector3DistanceSqr(actor1.Position, actor2.Position);
-
-      // Только если потенциально могут столкнуться
-      if distSq <= minDistSq then
-        actor1.Collision(actor2);
-    end;
-  end;
 end;
-{
- procedure TSpaceEngine.Collision;
-var
-  i, j: Integer;
-  actor1, actor2: TSpaceActor;
-begin
-  for i := 0 to FActorList.Count - 2 do
-  begin
-    actor1 := TSpaceActor(FActorList[i]);
-    if actor1.IsDead or not actor1.DoCollision then Continue;
 
-    for j := i + 1 to FActorList.Count - 1 do
-    begin
-      actor2 := TSpaceActor(FActorList[j]);
-      if actor2.IsDead or not actor2.DoCollision then Continue;
-
-
-
-      actor1.Collision(actor2);  // Этого достаточно, внутри будет вызван actor2.OnCollision
-    end;
-  end;
-end;
-}
 // Очистка всех акторов
 procedure TSpaceEngine.Clear;
 begin
@@ -948,7 +892,7 @@ end;
 
 
 { TSpaceActor }
-{
+
 procedure TSpaceActor.UpdateCollider;
 var
   upVec: TVector3;
@@ -987,58 +931,7 @@ begin
       end;
     end;
   end;
-end;}
-
-// Улучшенный UpdateCollider
-procedure TSpaceActor.UpdateCollider;
-var
-  upVec: TVector3;
-  halfHeight: Single;
-begin
-  case FColliderType of
-    ctSphere:
-      begin
-        // Создаём капсулу из сферы для единообразия
-        FCapsule.start := FPosition;
-        FCapsule.end_ := FPosition;
-        FCapsule.radius := FSphereRadius * FScale;
-      end;
-
-    ctCapsule:
-      begin
-        halfHeight := FCapsuleHeight * FScale * 0.5;
-        if FCapsuleVector = cvForward then
-          upVec := GetForward
-        else
-          upVec := GetUp;
-
-        FCapsule.start := Vector3Add(FPosition, Vector3Scale(upVec, -halfHeight));
-        FCapsule.end_ := Vector3Add(FPosition, Vector3Scale(upVec, halfHeight));
-        FCapsule.radius := FCapsuleRadius * FScale;
-      end;
-
-    ctMesh:
-      begin
-        if FEnhancedCollider.isValid then
-        begin
-          // Только обновляем трансформацию, не пересоздаём коллайдер
-          FModelTransform := MatrixMultiply(
-            QuaternionToMatrix(FRotation),
-            MatrixTranslate(FPosition.x, FPosition.y, FPosition.z)
-          );
-          FModelTransform := MatrixMultiply(
-            MatrixScale(FScale, FScale, FScale),
-            FModelTransform
-          );
-        end;
-      end;
-  end;
-
-  // Обновляем AABB для быстрых проверок
-  FAABB := GetWorldAABB;
 end;
-
-
 
 function TSpaceActor.GetModelPath: string;
 begin
@@ -1599,6 +1492,9 @@ begin
 end;
 
 
+
+
+
 // Проверка столкновений со всеми акторами
 procedure TSpaceActor.Collision;
 var i: Integer;
@@ -1988,21 +1884,6 @@ begin
 
 end;
 
-// Функция для получения общего радиуса (для broad phase)
-function TSpaceActor.GetBroadRadius: Single;
-begin
-  case FColliderType of
-    ctSphere: Result := FSphereRadius * FScale;
-    ctCapsule: Result := FCapsuleRadius * FScale + FCapsuleHeight * FScale * 0.5;
-    ctMesh:
-      if FEnhancedCollider.isValid then
-        Result := FEnhancedCollider.radius * FScale
-      else
-        Result := 1.0;
-    else Result := 1.0;
-  end;
-end;
-
 // Получение вектора "вперед"
 function TSpaceActor.GetForward: TVector3;
 begin
@@ -2124,7 +2005,7 @@ begin
 end;
 
 // Поворот к заданному вектору
-{procedure TSpaceActor.RotationToVector(target: TVector3; z_axis: boolean; deflection: Single);
+procedure TSpaceActor.RotationToVector(target: TVector3; z_axis: boolean; deflection: Single);
 var
   matrix: TMatrix;
   rotation_: TQuaternion;
@@ -2138,83 +2019,64 @@ begin
   matrix := MatrixLookAt(Vector3Zero, direction, Vector3Create(0,1,0));
   rotation_ := QuaternionInvert(QuaternionFromMatrix(matrix));
   FRotation := QuaternionSlerp(FRotation, rotation_, GetFrameTime * deflection * RAD2DEG);
-end;}
-
-// === ИСПРАВЛЕННАЯ Версия: стабильный поворот к вектору ===
-procedure TSpaceActor.RotationToVector(target: TVector3; z_axis: boolean; deflection: Single);
-var
-  toTarget, forwardVec, rotationAxis: TVector3;
-  angle, maxAngle: Single;
-  targetRotation: TQuaternion;
-begin
-  toTarget := Vector3Normalize(Vector3Subtract(target, FPosition));
-  forwardVec := GetForward();
-
-  // Если цель уже впереди — не вращаем
-  if Vector3DistanceSqr(toTarget, forwardVec) < 0.0001 then Exit;
-
-  // Вычисляем угол и ось вращения
-  angle := ArcCos(Clamp(Vector3DotProduct(forwardVec, toTarget), -1.0, 1.0));
-  if angle < 0.001 then Exit;
-
-  rotationAxis := Vector3Normalize(Vector3CrossProduct(forwardVec, toTarget));
-
-  // Ограничиваем угол поворота за кадр (deflection — это градусы в секунду)
-  maxAngle := deflection * GetFrameTime * DEG2RAD;
-  if angle > maxAngle then angle := maxAngle;
-
-  // Создаём кватернион поворота
-  targetRotation := QuaternionFromAxisAngle(rotationAxis, angle);
-  FRotation := QuaternionNormalize(QuaternionMultiply(targetRotation, FRotation));
 end;
 
 // Вспомогательная функция для разницы углов
-
-function AngleDiff(a, b: Single): Single;
-var
-  diff: Single;
+function AngleDifference(angle1, angle2: Single): Single;
+var diff: Single;
 begin
-  diff := a - b;
+  diff := angle1 - angle2;
   while diff > PI do diff := diff - 2 * PI;
   while diff < -PI do diff := diff + 2 * PI;
   Result := diff;
 end;
 
-procedure TSpaceActor.RotateTowards(target: TVector3; maxDegreesPerSecond: Single; deltaTime: Single);
+// Поворот к вектору с ограничением по осям (более продвинутая версия)
+procedure TSpaceActor.RotationToVectorAdvanced(target: TVector3; maxYawRate, maxPitchRate: Single; deltaTime: Single);
 var
-  toTarget, forwardVec: TVector3;
-  angleToTarget: Single;
-  rotationAxis: TVector3;
-  maxRadians: Single;
+  toTarget, forwardVec, rightVec, upVec: TVector3;
+  yawAngle, pitchAngle, targetYaw, targetPitch: Single;
+  currentForward, currentUp: TVector3;
+  yawQuat, pitchQuat: TQuaternion;
 begin
+  // Получаем направление к цели
   toTarget := Vector3Subtract(target, FPosition);
   if Vector3Length(toTarget) < 0.0001 then Exit;
   toTarget := Vector3Normalize(toTarget);
 
+  // Получаем текущие направления актора
   forwardVec := GetForward();
+  rightVec := GetRight();
+  upVec := GetUp();
 
-  // Вычисляем угол между текущим направлением и целью
-  angleToTarget := ArcCos(Clamp(Vector3DotProduct(forwardVec, toTarget), -1.0, 1.0));
+  // Вычисляем целевой рыскание (yaw) и тангаж (pitch)
+  // Проецируем направление на горизонтальную плоскость для yaw
+  targetYaw := ArcTan2(toTarget.x, toTarget.z);
 
-  // Если цель уже впереди - не вращаемся
-  if angleToTarget < 0.01 then Exit;
+  // Для pitch используем угол между горизонтальной проекцией и вектором
+  targetPitch := ArcSin(Vector3DotProduct(toTarget, Vector3Create(0, 1, 0)));
 
-  // Ось вращения = векторное произведение (перпендикуляр к обоим векторам)
-  rotationAxis := Vector3CrossProduct(forwardVec, toTarget);
-  rotationAxis := Vector3Normalize(rotationAxis);
+  // Получаем текущие углы
+  currentForward := forwardVec;
+  currentUp := upVec;
 
-  // Максимальный угол поворота за кадр
-  maxRadians := maxDegreesPerSecond * deltaTime * DEG2RAD;
+  // Вычисляем текущий yaw и pitch
+  yawAngle := ArcTan2(currentForward.x, currentForward.z);
+  pitchAngle := ArcSin(currentForward.y);
 
-  // Поворачиваем не больше чем максимальный угол
-  if angleToTarget > maxRadians then
-    angleToTarget := maxRadians;
+  // Плавное изменение углов с ограничением скорости
+  yawAngle := yawAngle + Clamp(AngleDifference(targetYaw, yawAngle), -maxYawRate * deltaTime, maxYawRate * deltaTime);
+  pitchAngle := pitchAngle + Clamp(AngleDifference(targetPitch, pitchAngle), -maxPitchRate * deltaTime, maxPitchRate * deltaTime);
 
-  // Применяем поворот
-  FRotation := QuaternionMultiply(
-    QuaternionFromAxisAngle(rotationAxis, angleToTarget),
-    FRotation
-  );
+  // Ограничиваем pitch, чтобы избежать опрокидывания
+  pitchAngle := Clamp(pitchAngle, -PI/2.2, PI/2.2);
+
+  // Создаем кватернион из углов
+  yawQuat := QuaternionFromAxisAngle(Vector3Create(0, 1, 0), yawAngle);
+  pitchQuat := QuaternionFromAxisAngle(Vector3Create(1, 0, 0), pitchAngle);
+
+  // Комбинируем вращения (сначала yaw, потом pitch)
+  FRotation := QuaternionMultiply(yawQuat, pitchQuat);
   FRotation := QuaternionNormalize(FRotation);
 end;
 

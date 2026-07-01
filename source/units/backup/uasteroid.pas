@@ -99,7 +99,7 @@ end;
 constructor TAsteroid.Create(const AParent: TSpaceEngine; Number: Integer;
   AsteroidPosition: TVector3);
 var
-  i: Integer; Model: Pr3d_Model;
+  i: Integer;
 begin
   inherited Create(AParent);
 
@@ -116,8 +116,9 @@ begin
   MaxSpeed := 0;
   FRandomRotate := Vector3Create(GetRandomValue(-1, 1), GetRandomValue(-1, 1), GetRandomValue(-1, 1) );
   FRandomRotateSpeed := GetRandomValue(1, 5);
-  SetModelByName('data/models/objects/asteroid/asteroid_' + IntToStr(Number) + '.glb');
- CapsuleVector:=cvUp;
+
+  LoadModelFromFile('data/models/objects/asteroid/asteroid_' + IntToStr(Number) + '.glb',false);
+   CapsuleVector:=cvUp;
  case Number of
   1: begin
        CapsuleHeight:=1.1;
@@ -177,21 +178,19 @@ begin
      end;
   end;
 
-  // Настройка материалов модели после загрузки
-  Model := nil;
-    try
-      if Assigned(Engine) and Assigned(Engine.ModelManager) then
-        Model := Engine.ModelManager.GetModel(ModelRef);
 
-      if (Model <> nil) and (Model^.materialCount >= 0) then
+    try
+
+
+      if (Model.materialCount >= 0) then
       begin
         // Настройка ORM параметров для всех материалов
-        for i := 0 to Model^.materialCount - 1 do
+        for i := 0 to Model.materialCount - 1 do
         begin
           // Можно настроить металличность, шероховатость и т.д.
-          Model^.materials[i].orm.occlusion := ASTEROID_MAT_OCCLUSION;
-          Model^.materials[i].orm.roughness := ASTEROID_MAT_ROUGHESS;
-          Model^.materials[i].orm.metalness := ASTEROID_MAT_MEATALNESS;
+          Model.materials[i].orm.occlusion := ASTEROID_MAT_OCCLUSION;
+          Model.materials[i].orm.roughness := ASTEROID_MAT_ROUGHESS;
+          Model.materials[i].orm.metalness := ASTEROID_MAT_MEATALNESS;
         end;
       end;
     except
@@ -201,13 +200,14 @@ begin
     // Создаем пул эффектов
     for i := 0 to MAX_IMPACTS - 1 do
     begin
-      FImpacts[i] := TLaserImpact.CreateFromFile('data/textures/gfx/Explosion.png', 0.1, False);
+    //  FImpacts[i] := TLaserImpact.CreateFromFile('data/textures/gfx/Explosion.png', 0.1, False);
+      FImpacts[i] := TLaserImpact.Create(0.1, False);
       FImpacts[i].UseFullSphere := True;
       FImpacts[i].SpeedMultiplier := 0.05;
       FImpacts[i].ParticleColor := WHITE;
     end;
 
-
+   ShipType := Asteroid;
 end;
 
 destructor TAsteroid.Destroy;
@@ -282,7 +282,7 @@ end;
 constructor TBoulder.Create(const AParent: TSpaceEngine; Number: Integer;
   BoulderPosition: TVector3);
 var
-  i: Integer; Model: Pr3d_Model;
+  i: Integer;
 begin
   inherited Create(AParent);
 
@@ -314,7 +314,7 @@ begin
   // Начальная скорость - небольшой случайный дрейф
   Velocity := Vector3Create(0, 0, 0);
 
-  SetModelByName('data/models/objects/asteroid/boulder_' + IntToStr(Number) + '.glb');
+  LoadModelFromFile('data/models/objects/asteroid/boulder_' + IntToStr(Number) + '.glb', false);
 
   case Number of
     1: begin
@@ -344,18 +344,15 @@ begin
   end;
 
   // Настройка материалов модели
-  Model := nil;
-  try
-    if Assigned(Engine) and Assigned(Engine.ModelManager) then
-      Model := Engine.ModelManager.GetModel(ModelRef);
 
-    if (Model <> nil) and (Model^.materialCount >= 0) then
+  try
+    if (Model.materialCount >= 0) then
     begin
-      for i := 0 to Model^.materialCount - 1 do
+      for i := 0 to Model.materialCount - 1 do
       begin
-        Model^.materials[i].orm.occlusion := ASTEROID_MAT_OCCLUSION;
-        Model^.materials[i].orm.roughness := ASTEROID_MAT_ROUGHESS;
-        Model^.materials[i].orm.metalness := ASTEROID_MAT_MEATALNESS;
+        Model.materials[i].orm.occlusion := ASTEROID_MAT_OCCLUSION;
+        Model.materials[i].orm.roughness := ASTEROID_MAT_ROUGHESS;
+        Model.materials[i].orm.metalness := ASTEROID_MAT_MEATALNESS;
       end;
     end;
   except
@@ -365,12 +362,13 @@ begin
   // Создаем пул эффектов
   for i := 0 to MAX_IMPACTS - 1 do
   begin
-    FImpacts[i] := TLaserImpact.CreateFromFile('data/textures/gfx/Explosion.png', 0.1, False);
+    //FImpacts[i] := TLaserImpact.CreateFromFile('data/textures/gfx/Explosion.png', 0.1, False);
+    FImpacts[i] := TLaserImpact.Create(0.1, False);
     FImpacts[i].UseFullSphere := True;
     FImpacts[i].SpeedMultiplier := 0.05;
     FImpacts[i].ParticleColor := WHITE;
   end;
-
+  ShipType := Boulder;
 end;
 
 procedure TBoulder.Update(const DeltaTime: Single);

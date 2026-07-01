@@ -62,8 +62,8 @@ type
 
   public
     // Конструктор/деструктор
-    constructor Create(startSize: Single = 0.1; hasGravity: Boolean = True);
-    constructor CreateFromFile(const texturePath: String; startSize: Single = 0.25; hasGravity: Boolean = True);
+    constructor Create(startSize: Single = 0.25; hasGravity: Boolean = True);
+   // constructor CreateFromFile(const texturePath: String; startSize: Single = 0.25; hasGravity: Boolean = True);
     destructor Destroy; override;
 
     // Основные методы
@@ -197,7 +197,7 @@ begin
   InitResources(startSize);
 end;
 
-constructor TLaserImpact.CreateFromFile(const texturePath: String;
+{constructor TLaserImpact.CreateFromFile(const texturePath: String;
   startSize: Single; hasGravity: Boolean);
 var
   i: Integer;
@@ -257,7 +257,7 @@ begin
   FInstances := R3D_LoadInstanceBuffer(MAX_PARTICLES,
     R3D_INSTANCE_POSITION or R3D_INSTANCE_ROTATION or R3D_INSTANCE_SCALE);
   FInstancesLoaded := True;
-end;
+end; }
 
 destructor TLaserImpact.Destroy;
 begin
@@ -286,9 +286,10 @@ begin
   if not FInstancesLoaded then
     Exit;
 
-  zeroPos := Vector3Create(0, 0, 0);
-  zeroRot := QuaternionFromAngleY(0);
-  zeroScale := Vector3Create(0, 0, 0);
+  zeroPos := Vector3Zero;
+  //zeroRot := QuaternionFromAngleY(0);
+  zeroRot := QuaternionIdentity();  // нулевое вращение (единичный кватернион)
+  zeroScale := Vector3Zero;
 
   for i := 0 to MAX_PARTICLES - 1 do
   begin
@@ -297,9 +298,9 @@ begin
     FScales[i] := zeroScale;
   end;
 
-  R3D_UploadInstances(FInstances, R3D_INSTANCE_POSITION, 0, MAX_PARTICLES, @FPositions[0]);
-  R3D_UploadInstances(FInstances, R3D_INSTANCE_ROTATION, 0, MAX_PARTICLES, @FRotations[0]);
-  R3D_UploadInstances(FInstances, R3D_INSTANCE_SCALE, 0, MAX_PARTICLES, @FScales[0]);
+  R3D_UploadInstances(FInstances, R3D_INSTANCE_POSITION, 0, MAX_PARTICLES, @FPositions[0], True);
+  R3D_UploadInstances(FInstances, R3D_INSTANCE_ROTATION, 0, MAX_PARTICLES, @FRotations[0], True);
+  R3D_UploadInstances(FInstances, R3D_INSTANCE_SCALE, 0, MAX_PARTICLES, @FScales[0], True);
 end;
 
 procedure TLaserImpact.Spawn(const position: TVector3; particleCount: Integer);
@@ -494,6 +495,43 @@ procedure TLaserImpact.UploadToGPU;
 var
   i: Integer;
   scaleFactor: Single;
+  posPtr: PVector3;
+  rotPtr: PQuaternion;
+  scalePtr: PVector3;
+begin
+  if (FParticleCount = 0) or (not FInstancesLoaded) then
+    Exit;
+
+  // Маппим буферы для прямого доступа
+  posPtr := R3D_MapInstances(FInstances, R3D_INSTANCE_POSITION, 0, FParticleCount, True);
+  rotPtr := R3D_MapInstances(FInstances, R3D_INSTANCE_ROTATION, 0, FParticleCount, True);
+  scalePtr := R3D_MapInstances(FInstances, R3D_INSTANCE_SCALE, 0, FParticleCount, True);
+
+  if (posPtr <> nil) and (rotPtr <> nil) and (scalePtr <> nil) then
+  begin
+    for i := 0 to FParticleCount - 1 do
+    begin
+      posPtr[i] := FParticles[i].pos;
+      rotPtr[i] := QuaternionFromAngleY(FParticles[i].rotation);
+
+      scaleFactor := 0.2 + 0.8 * FParticles[i].life;
+      scalePtr[i] := Vector3Create(
+        FParticles[i].size * scaleFactor,
+        FParticles[i].size * scaleFactor,
+        FParticles[i].size * scaleFactor
+      );
+    end;
+  end;
+
+  // Анмаппим буферы
+  R3D_UnmapInstances(FInstances, R3D_INSTANCE_POSITION);
+  R3D_UnmapInstances(FInstances, R3D_INSTANCE_ROTATION);
+  R3D_UnmapInstances(FInstances, R3D_INSTANCE_SCALE);
+end;
+{procedure TLaserImpact.UploadToGPU;
+var
+  i: Integer;
+  scaleFactor: Single;
 begin
   if (FParticleCount = 0) or (not FInstancesLoaded) then
     Exit;
@@ -514,10 +552,10 @@ begin
   end;
 
   // Загружаем данные в GPU
-  R3D_UploadInstances(FInstances, R3D_INSTANCE_POSITION, 0, FParticleCount, @FPositions[0]);
-  R3D_UploadInstances(FInstances, R3D_INSTANCE_ROTATION, 0, FParticleCount, @FRotations[0]);
-  R3D_UploadInstances(FInstances, R3D_INSTANCE_SCALE, 0, FParticleCount, @FScales[0]);
-end;
+  R3D_UploadInstances(FInstances, R3D_INSTANCE_POSITION, 0, FParticleCount, @FPositions[0], True);
+  R3D_UploadInstances(FInstances, R3D_INSTANCE_ROTATION, 0, FParticleCount, @FRotations[0], True);
+  R3D_UploadInstances(FInstances, R3D_INSTANCE_SCALE, 0, FParticleCount, @FScales[0], True);
+end; }
 
 procedure TLaserImpact.Update(dt: Single);
 begin

@@ -36,6 +36,7 @@ type
     FModels: specialize TDictionary<TModelHandle, TModelInfo>;  // Словарь всех моделей
     FNextHandle: TModelHandle;                                   // Следующий доступный дескриптор
     FCriticalSection: TCriticalSection;                          // Для потокобезопасности
+    FLoadCounter: Integer;                                       // Счетчик загрузок для отладки
 
     function GetNewHandle: TModelHandle;                         // Получить новый дескриптор
     function InternalLoadModel(const FilePath: string;
@@ -108,6 +109,9 @@ type
 
     // Вывести статистику использования
     procedure PrintStats;
+
+    // Получить количество загруженных моделей
+    function GetLoadedCount: Integer;
   end;
 
 // Вспомогательная функция для простого хеширования данных
@@ -135,6 +139,8 @@ begin
   FModels := specialize TDictionary<TModelHandle, TModelInfo>.Create;
   FNextHandle := 1;
   FCriticalSection := TCriticalSection.Create;
+  FLoadCounter := 0;
+  WriteLn('[ModelManager] Created');
 end;
 
 destructor TModelManager.Destroy;
@@ -144,17 +150,15 @@ var
   Handle: TModelHandle;
   Info: TModelInfo;
 begin
-  // Сначала собираем все ключи, которые нужно удалить
+  WriteLn('[ModelManager] Destroying, unloading all models...');
+
   ToRemove := specialize TList<TModelHandle>.Create;
   try
     FCriticalSection.Enter;
     try
       for Pair in FModels do
-      begin
         ToRemove.Add(Pair.Key);
-      end;
 
-      // Теперь удаляем, собирая информацию из словаря
       for Handle in ToRemove do
       begin
         if FModels.TryGetValue(Handle, Info) then
@@ -178,6 +182,7 @@ begin
   end;
 
   FModels.Free;
+  WriteLn('[ModelManager] Destroyed');
   inherited Destroy;
 end;
 
@@ -192,6 +197,9 @@ function TModelManager.InternalLoadModel(const FilePath: string;
 var
   Info: TModelInfo;
 begin
+  Inc(FLoadCounter);
+  WriteLn(Format('[ModelManager] LOAD #%d: %s', [FLoadCounter, FilePath]));
+
   Result := GetNewHandle;
   FillChar(Info, SizeOf(TModelInfo), 0);
 
@@ -209,9 +217,15 @@ begin
   FillChar(Info.EnhancedCollider, SizeOf(TEnhancedCollider), 0);
 
   if Info.Loaded then
-    FModels.Add(Result, Info)
+  begin
+    FModels.Add(Result, Info);
+    WriteLn(Format('[ModelManager] Loaded OK: %s, Handle=%d', [FilePath, Result]));
+  end
   else
-    Result := -1;  // Ошибка загрузки
+  begin
+    Result := -1;
+    WriteLn(Format('[ModelManager] FAILED to load: %s', [FilePath]));
+  end;
 end;
 
 function TModelManager.InternalLoadModelFromMemory(const Data: Pointer;
@@ -219,6 +233,9 @@ function TModelManager.InternalLoadModelFromMemory(const Data: Pointer;
 var
   Info: TModelInfo;
 begin
+  Inc(FLoadCounter);
+  WriteLn(Format('[ModelManager] LOAD #%d from memory: %s', [FLoadCounter, Hint]));
+
   Result := GetNewHandle;
   FillChar(Info, SizeOf(TModelInfo), 0);
 
@@ -235,14 +252,19 @@ begin
   Info.IsMemoryModel := True;
   Info.HasEnhancedCollider := False;
 
-  // Инициализируем пустые структуры
   FillChar(Info.EnhancedModel, SizeOf(TModel), 0);
   FillChar(Info.EnhancedCollider, SizeOf(TEnhancedCollider), 0);
 
   if Info.Loaded then
-    FModels.Add(Result, Info)
+  begin
+    FModels.Add(Result, Info);
+    WriteLn(Format('[ModelManager] Loaded from memory OK: %s, Handle=%d', [Hint, Result]));
+  end
   else
-    Result := -1;  // Ошибка загрузки
+  begin
+    Result := -1;
+    WriteLn(Format('[ModelManager] FAILED to load from memory: %s', [Hint]));
+  end;
 end;
 
 function TModelManager.InternalLoadEnhancedModel(const Handle: TModelHandle;
@@ -255,9 +277,9 @@ begin
   if not FModels.TryGetValue(Handle, Info) then
     Exit;
 
-  // Загружаем упрощенную модель (raylib) только если она еще не загружена и путь указан
   if not Info.EnhancedLoaded and (FilePath <> '') then
   begin
+    WriteLn(Format('[ModelManager] Loading enhanced model: %s', [FilePath]));
     Info.EnhancedModel := LoadModel(PAnsiChar(FilePath));
     Info.EnhancedLoaded := Info.EnhancedModel.meshCount > 0;
     Info.EnhancedFileName := FilePath;
@@ -266,7 +288,10 @@ begin
     begin
       FModels[Handle] := Info;
       Result := True;
-    end;
+      WriteLn(Format('[ModelManager] Enhanced model loaded: %s', [FilePath]));
+    end
+    else
+      WriteLn(Format('[ModelManager] FAILED to load enhanced model: %s', [FilePath]));
   end
   else
     Result := Info.EnhancedLoaded;
@@ -283,16 +308,13 @@ begin
   if not FModels.TryGetValue(Handle, Info) then
     Exit;
 
-  // Если коллайдер уже есть - возвращаем true
   if Info.HasEnhancedCollider then
     Exit(True);
 
-  // Пытаемся использовать упрощенную модель, если она загружена
   if Info.EnhancedLoaded and (Info.EnhancedModel.meshCount > 0) then
   begin
     ModelToUse := Info.EnhancedModel;
   end
-  // Иначе пробуем загрузить модель из файла
   else if MeshModelPath <> '' then
   begin
     ModelToUse := LoadModel(PAnsiChar(MeshModelPath));
@@ -302,23 +324,12 @@ begin
       Exit;
     end;
   end
-  // Иначе используем основную модель (если она не для рендеринга)
-  else if Info.Loaded then
-  begin
-    // Создаём временную TModel из TR3D_Model
-    // Это сложно, поэтому лучше всегда предоставлять упрощенную модель
-    WriteLn('WARNING: Building collider from main model - may be slow!');
-    ModelToUse := Default(TModel);
-    // TODO: Конвертация TR3D_Model -> TModel
-  end
   else
     Exit;
 
-  // Создаем улучшенный коллайдер
   Info.EnhancedCollider := CreateEnhancedColliderFromModel(ModelToUse);
   Info.HasEnhancedCollider := Info.EnhancedCollider.isValid;
 
-  // Если загружали временную модель - выгружаем
   if (MeshModelPath <> '') and not Info.EnhancedLoaded then
     UnloadModel(ModelToUse);
 
@@ -326,6 +337,7 @@ begin
   begin
     FModels[Handle] := Info;
     Result := True;
+    WriteLn(Format('[ModelManager] Enhanced collider built for handle %d', [Handle]));
   end;
 end;
 
@@ -350,6 +362,13 @@ var
   Found: Boolean;
 begin
   Result.Handle := -1;
+
+  // Защита от пустого пути
+  if FilePath = '' then
+  begin
+    WriteLn('[ModelManager] ERROR: Empty file path');
+    Exit;
+  end;
 
   FCriticalSection.Enter;
   try
@@ -386,11 +405,8 @@ begin
       Info := FModels[Handle];
 
       if EnhancedFilePath <> '' then
-      begin
         InternalLoadEnhancedModel(Handle, EnhancedFilePath);
-      end;
 
-      // Автоматически строим улучшенный коллайдер
       if Info.EnhancedLoaded then
         InternalBuildEnhancedCollider(Handle, '')
       else if EnhancedFilePath <> '' then
@@ -402,6 +418,9 @@ begin
     Inc(Info.RefCount);
     FModels[Handle] := Info;
     Result.Handle := Handle;
+
+    WriteLn(Format('[ModelManager] Acquired: %s, Handle=%d, RefCount=%d',
+      [FilePath, Handle, Info.RefCount]));
 
   finally
     FCriticalSection.Leave;
@@ -465,11 +484,8 @@ begin
       FModels[Handle] := Info;
 
       if EnhancedFilePath <> '' then
-      begin
         InternalLoadEnhancedModel(Handle, EnhancedFilePath);
-      end;
 
-      // Автоматически строим улучшенный коллайдер
       if Info.EnhancedLoaded then
         InternalBuildEnhancedCollider(Handle, '')
       else if EnhancedFilePath <> '' then
@@ -486,7 +502,6 @@ begin
   end;
 end;
 
-// Загрузить новую независимую копию модели из файла (без кэширования)
 function TModelManager.LoadModelCopy(const FilePath: string;
   Flags: R3D_ImportFlags): TModelRef;
 var
@@ -494,6 +509,7 @@ var
   Info: TModelInfo;
 begin
   Result.Handle := -1;
+  WriteLn(Format('[ModelManager] LoadModelCopy (NO CACHE): %s', [FilePath]));
 
   FCriticalSection.Enter;
   try
@@ -510,7 +526,6 @@ begin
   end;
 end;
 
-// Загрузить новую независимую копию модели из памяти (без кэширования)
 function TModelManager.LoadModelCopyFromMemory(const Data: Pointer;
   Size: Cardinal; const Hint: string; Flags: R3D_ImportFlags): TModelRef;
 var
@@ -520,6 +535,8 @@ begin
   Result.Handle := -1;
 
   if Data = nil then Exit;
+
+  WriteLn(Format('[ModelManager] LoadModelCopyFromMemory (NO CACHE): %s', [Hint]));
 
   FCriticalSection.Enter;
   try
@@ -536,7 +553,6 @@ begin
   end;
 end;
 
-// Загрузить новую независимую копию модели из файла с упрощенной версией
 function TModelManager.LoadModelCopyWithEnhanced(const FilePath: string;
   const EnhancedFilePath: string; Flags: R3D_ImportFlags): TModelRef;
 var
@@ -544,6 +560,7 @@ var
   Info: TModelInfo;
 begin
   Result.Handle := -1;
+  WriteLn(Format('[ModelManager] LoadModelCopyWithEnhanced (NO CACHE): %s', [FilePath]));
 
   FCriticalSection.Enter;
   try
@@ -553,12 +570,8 @@ begin
     Info := FModels[Handle];
 
     if EnhancedFilePath <> '' then
-    begin
       InternalLoadEnhancedModel(Handle, EnhancedFilePath);
-      Info := FModels[Handle];
-    end;
 
-    // Строим улучшенный коллайдер
     if Info.EnhancedLoaded then
       InternalBuildEnhancedCollider(Handle, '')
     else if EnhancedFilePath <> '' then
@@ -585,10 +598,13 @@ begin
     if FModels.TryGetValue(ModelRef.Handle, Info) then
     begin
       Dec(Info.RefCount);
+      WriteLn(Format('[ModelManager] Release: Handle=%d, NewRefCount=%d',
+        [ModelRef.Handle, Info.RefCount]));
 
-      // Если модель больше не используется, выгружаем её
       if Info.RefCount <= 0 then
       begin
+        WriteLn(Format('[ModelManager] Unloading model: Handle=%d', [ModelRef.Handle]));
+
         if Info.Loaded then
         begin
           R3D_UnloadModel(Info.Model, True);
@@ -607,7 +623,6 @@ begin
           Info.HasEnhancedCollider := False;
         end;
 
-        // Удаляем модель из словаря
         FModels.Remove(ModelRef.Handle);
       end
       else
@@ -746,24 +761,12 @@ begin
         if (Info.RefCount <= 0) and Info.Loaded then
         begin
           if Info.Loaded then
-          begin
             R3D_UnloadModel(Info.Model, True);
-            Info.Loaded := False;
-          end;
-
           if Info.EnhancedLoaded then
-          begin
             UnloadModel(Info.EnhancedModel);
-            Info.EnhancedLoaded := False;
-          end;
-
           if Info.HasEnhancedCollider then
-          begin
             FreeEnhancedCollider(Info.EnhancedCollider);
-            Info.HasEnhancedCollider := False;
-          end;
 
-          FModels[Handle] := Info;
           ToRemove.Add(Handle);
         end;
       end;
@@ -810,14 +813,25 @@ begin
     FCriticalSection.Leave;
   end;
 
-  WriteLn(Format('=== Model Manager Statistics ===', []));
-  WriteLn(Format('Total models: %d', [FModels.Count]));
+  WriteLn('=== Model Manager Statistics ===');
+  WriteLn(Format('Total models in cache: %d', [FModels.Count]));
+  WriteLn(Format('Total load operations: %d', [FLoadCounter]));
   WriteLn(Format('Loaded main models (r3d): %d', [LoadedCount]));
   WriteLn(Format('  - from files: %d', [LoadedCount - MemoryModelsCount]));
   WriteLn(Format('  - from memory: %d', [MemoryModelsCount]));
   WriteLn(Format('Loaded enhanced models (raylib): %d', [EnhancedCount]));
   WriteLn(Format('Built enhanced colliders: %d', [ColliderCount]));
   WriteLn(Format('Total active references: %d', [TotalRefs]));
+end;
+
+function TModelManager.GetLoadedCount: Integer;
+begin
+  FCriticalSection.Enter;
+  try
+    Result := FModels.Count;
+  finally
+    FCriticalSection.Leave;
+  end;
 end;
 
 end.

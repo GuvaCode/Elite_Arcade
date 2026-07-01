@@ -5,70 +5,274 @@ unit Enhanced;
 interface
 
 uses
-  Classes, SysUtils, r3d, raylib, raymath;
+  Classes, SysUtils, r3d,
+  raylib, raymath, Math;
 
 type
+  // AABB для BVH
+  TAABB = record
+    min, max: TVector3;
+  end;
+
+  // Узел BVH
+  TBVHNode = record
+    aabb: TAABB;
+    leftChild: Integer;
+    rightChild: Integer;
+    firstTri: Integer;
+    triCount: Integer;
+  end;
+
+  PEnhancedCollider = ^TEnhancedCollider;
   TEnhancedCollider = record
     meshData: TR3D_MeshData;
     boundingBox: TBoundingBox;
     center: TVector3;
     radius: Single;
     isValid: Boolean;
+    // BVH данные
+    nodes: array of TBVHNode;
+    rootNode: Integer;
   end;
 
+// Создание коллайдера из модели raylib
+function CreateEnhancedColliderFromModel(model: TModel): TEnhancedCollider;
 
-  // СИСТЕМА КОЛЛИЗИЙ ДЛЯ СЛОЖНЫХ МОДЕЛЕЙ
-  function CreateEnhancedColliderFromModel(model: TModel): TEnhancedCollider;
+// Создание коллайдера из R3D модели
+function CreateEnhancedColliderFromR3DModel(const model: TR3D_Model): TEnhancedCollider;
 
-  function GetScaleEnhancedCollider(scale: Single; collider: TEnhancedCollider): TEnhancedCollider;
+// Создание масштабированной копии коллайдера
+function GetScaleEnhancedCollider(scale: Single; const collider: TEnhancedCollider): TEnhancedCollider;
 
-  function EnhancedCollisionCheck(capsule: TR3D_Capsule; var movement: TVector3;
-  collider: TEnhancedCollider; transform: TMatrix): TVector3;
+// Проверка коллизии капсулы с мешем
+function EnhancedCollisionCheck(capsule: TR3D_Capsule; var movement: TVector3;
+  const collider: TEnhancedCollider; const transform: TMatrix): TVector3;
 
-  function EnhancedGroundedCheck(capsule: TR3D_Capsule; collider: TEnhancedCollider;
-  transform: TMatrix): Boolean;
+// Проверка grounded
+function EnhancedGroundedCheck(capsule: TR3D_Capsule; const collider: TEnhancedCollider;
+  const transform: TMatrix): Boolean;
 
-  function GetBoxCenter(box: TBoundingBox): TVector3;
-  function GetCapsuleCenter(capsule: TR3D_Capsule): TVector3;
+// Освобождение коллайдера
+procedure FreeEnhancedCollider(var collider: TEnhancedCollider);
 
-
-
-  function CreateMatrixFromPositionAndDirection(const Pos, Dir: TVector3): TMatrix;
-
+// Вспомогательные функции
+function GetBoxCenter(const box: TBoundingBox): TVector3;
+function GetCapsuleCenter(const capsule: TR3D_Capsule): TVector3;
+function CreateMatrixFromPositionAndDirection(const Pos, Dir: TVector3): TMatrix;
 
 implementation
-uses Math;
 
+// ========== ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ДЛЯ BVH ==========
 
+function Min3(a, b, c: Single): Single; inline;
+begin
+  Result := a;
+  if b < Result then Result := b;
+  if c < Result then Result := c;
+end;
+
+function Max3(a, b, c: Single): Single; inline;
+begin
+  Result := a;
+  if b > Result then Result := b;
+  if c > Result then Result := c;
+end;
+
+function GetTriangleCenter(const collider: TEnhancedCollider; triIdx: Integer): TVector3;
+var
+  v0, v1, v2: TVector3;
+begin
+  v0 := collider.meshData.vertices[collider.meshData.indices[triIdx * 3]].position;
+  v1 := collider.meshData.vertices[collider.meshData.indices[triIdx * 3 + 1]].position;
+  v2 := collider.meshData.vertices[collider.meshData.indices[triIdx * 3 + 2]].position;
+  Result.x := (v0.x + v1.x + v2.x) / 3;
+  Result.y := (v0.y + v1.y + v2.y) / 3;
+  Result.z := (v0.z + v1.z + v2.z) / 3;
+end;
+
+function GetTriangleAABB(const collider: TEnhancedCollider; triIdx: Integer): TAABB;
+var
+  v0, v1, v2: TVector3;
+begin
+  v0 := collider.meshData.vertices[collider.meshData.indices[triIdx * 3]].position;
+  v1 := collider.meshData.vertices[collider.meshData.indices[triIdx * 3 + 1]].position;
+  v2 := collider.meshData.vertices[collider.meshData.indices[triIdx * 3 + 2]].position;
+
+  Result.min.x := Min3(v0.x, v1.x, v2.x);
+  Result.min.y := Min3(v0.y, v1.y, v2.y);
+  Result.min.z := Min3(v0.z, v1.z, v2.z);
+
+  Result.max.x := Max3(v0.x, v1.x, v2.x);
+  Result.max.y := Max3(v0.y, v1.y, v2.y);
+  Result.max.z := Max3(v0.z, v1.z, v2.z);
+end;
+
+function GetLongestAxis(const aabb: TAABB): Integer;
+var
+  sizeX, sizeY, sizeZ: Single;
+begin
+  sizeX := aabb.max.x - aabb.min.x;
+  sizeY := aabb.max.y - aabb.min.y;
+  sizeZ := aabb.max.z - aabb.min.z;
+
+  if (sizeX >= sizeY) and (sizeX >= sizeZ) then
+    Result := 0  // X axis
+  else if sizeY >= sizeZ then
+    Result := 1  // Y axis
+  else
+    Result := 2; // Z axis
+end;
+
+function GetVectorComponent(const v: TVector3; axis: Integer): Single; inline;
+begin
+  case axis of
+    0: Result := v.x;
+    1: Result := v.y;
+    2: Result := v.z;
+    else Result := 0;
+  end;
+end;
+
+// Рекурсивное построение BVH
+procedure BuildBVH(var collider: TEnhancedCollider; nodeIdx: Integer;
+                   const triIndices: array of Integer; depth: Integer = 0);
+var
+  i: Integer;
+  center: TVector3;
+  aabb: TAABB;
+  leftTris, rightTris: array of Integer;
+  axis: Integer;
+  splitPos, centerComponent: Single;
+  leftCount, rightCount: Integer;
+begin
+  if Length(triIndices) <= 4 then  // Лист - мало треугольников
+  begin
+    collider.nodes[nodeIdx].leftChild := -1;
+    collider.nodes[nodeIdx].rightChild := -1;
+    if Length(triIndices) > 0 then
+      collider.nodes[nodeIdx].firstTri := triIndices[0]
+    else
+      collider.nodes[nodeIdx].firstTri := -1;
+    collider.nodes[nodeIdx].triCount := Length(triIndices);
+    Exit;
+  end;
+
+  // Вычисляем AABB для всех треугольников узла
+  aabb.min := Vector3Create(Infinity, Infinity, Infinity);
+  aabb.max := Vector3Create(-Infinity, -Infinity, -Infinity);
+
+  for i := 0 to Length(triIndices) - 1 do
+  begin
+    center := GetTriangleCenter(collider, triIndices[i]);
+    if center.x < aabb.min.x then aabb.min.x := center.x;
+    if center.y < aabb.min.y then aabb.min.y := center.y;
+    if center.z < aabb.min.z then aabb.min.z := center.z;
+    if center.x > aabb.max.x then aabb.max.x := center.x;
+    if center.y > aabb.max.y then aabb.max.y := center.y;
+    if center.z > aabb.max.z then aabb.max.z := center.z;
+  end;
+
+  collider.nodes[nodeIdx].aabb := aabb;
+
+  // Выбираем ось для разделения (самая длинная)
+  axis := GetLongestAxis(aabb);
+
+  // Получаем позицию разделения (центр AABB по выбранной оси)
+  case axis of
+    0: splitPos := (aabb.min.x + aabb.max.x) * 0.5;
+    1: splitPos := (aabb.min.y + aabb.max.y) * 0.5;
+    2: splitPos := (aabb.min.z + aabb.max.z) * 0.5;
+    else splitPos := 0;
+  end;
+
+  // Разделяем треугольники
+  SetLength(leftTris, 0);
+  SetLength(rightTris, 0);
+  leftCount := 0;
+  rightCount := 0;
+
+  for i := 0 to Length(triIndices) - 1 do
+  begin
+    center := GetTriangleCenter(collider, triIndices[i]);
+    centerComponent := GetVectorComponent(center, axis);
+
+    if centerComponent < splitPos then
+    begin
+      SetLength(leftTris, leftCount + 1);
+      leftTris[leftCount] := triIndices[i];
+      Inc(leftCount);
+    end
+    else
+    begin
+      SetLength(rightTris, rightCount + 1);
+      rightTris[rightCount] := triIndices[i];
+      Inc(rightCount);
+    end;
+  end;
+
+  // Если все треугольники ушли в одну сторону, принудительно разделяем пополам
+  if (leftCount = 0) or (rightCount = 0) then
+  begin
+    SetLength(leftTris, 0);
+    SetLength(rightTris, 0);
+    for i := 0 to Length(triIndices) - 1 do
+    begin
+      if i < Length(triIndices) div 2 then
+      begin
+        SetLength(leftTris, Length(leftTris) + 1);
+        leftTris[High(leftTris)] := triIndices[i];
+      end
+      else
+      begin
+        SetLength(rightTris, Length(rightTris) + 1);
+        rightTris[High(rightTris)] := triIndices[i];
+      end;
+    end;
+  end;
+
+  // Создаём дочерние узлы
+  collider.nodes[nodeIdx].leftChild := Length(collider.nodes);
+  SetLength(collider.nodes, Length(collider.nodes) + 1);
+  BuildBVH(collider, collider.nodes[nodeIdx].leftChild, leftTris, depth + 1);
+
+  collider.nodes[nodeIdx].rightChild := Length(collider.nodes);
+  SetLength(collider.nodes, Length(collider.nodes) + 1);
+  BuildBVH(collider, collider.nodes[nodeIdx].rightChild, rightTris, depth + 1);
+end;
+
+// ========== ОСНОВНЫЕ ФУНКЦИИ ==========
 
 function CreateEnhancedColliderFromModel(model: TModel): TEnhancedCollider;
 var
-  i, j, k: Integer;
+  i, j, k, triIdx: Integer;
   totalVertices, totalIndices: Integer;
+  srcMesh: PMesh;
+  dstVertex: PR3D_Vertex;
+  idx: UInt32;
+  triIndices: array of Integer;
+  v0, v1, v2: TVector3;
+  n0, n1, n2: TVector3;
   vertices: PVector3;
   normals: PVector3;
   indices: PWord;
   triangleCount: Integer;
-  meshData: TR3D_MeshData;
-  r3dVertex: PR3D_Vertex;
-  v1, v2, v3: TVector3;
-  n1, n2, n3: TVector3;
-  idx: LongWord;
 begin
   // Инициализация результата
   Result.meshData := Default(TR3D_MeshData);
-  Result.boundingBox.min := Vector3Create(9999, 9999, 9999);
-  Result.boundingBox.max := Vector3Create(-9999, -9999, -9999);
+  Result.boundingBox.min := Vector3Create(Infinity, Infinity, Infinity);
+  Result.boundingBox.max := Vector3Create(-Infinity, -Infinity, -Infinity);
   Result.isValid := False;
+  Result.nodes := nil;
+  Result.rootNode := -1;
 
   // Проверка наличия мешей
   if model.meshCount = 0 then
   begin
-    WriteLn('ERROR: Model has no meshes');
+    WriteLn('ERROR: CreateEnhancedColliderFromModel: Model has no meshes');
     Exit;
   end;
 
-  WriteLn('INFO: ENHANCED: Model has ', model.meshCount, ' meshes');
+  WriteLn('INFO: CreateEnhancedColliderFromModel: Model has ', model.meshCount, ' meshes');
 
   // ПРЕДВАРИТЕЛЬНЫЙ ПРОСЧЕТ
   totalVertices := 0;
@@ -76,370 +280,404 @@ begin
 
   for i := 0 to model.meshCount - 1 do
   begin
-    triangleCount := model.meshes[i].triangleCount;
+    srcMesh := @model.meshes[i];
+    triangleCount := srcMesh^.triangleCount;
     totalIndices := totalIndices + triangleCount * 3;
-
-    if (model.meshes[i].indices <> nil) and (triangleCount > 0) then
-      totalVertices := totalVertices + triangleCount * 3
-    else
-      totalVertices := totalVertices + model.meshes[i].vertexCount;
+    totalVertices := totalVertices + triangleCount * 3;
   end;
-  WriteLn('INFO: ENHANCED: Allocating ', totalVertices, ' vertices and ', totalIndices, ' indices');
 
-  // Инициализируем meshData нулями
-  meshData := Default(TR3D_MeshData);
-
-  // Устанавливаем capacity
-  meshData.vertexCapacity := totalVertices;
-  meshData.indexCapacity := totalIndices;
-  meshData.vertexCount := 0;
-  meshData.indexCount := 0;
-
-  // Выделяем память для вершин и индексов
-  if totalVertices > 0 then
-    GetMem(meshData.vertices, totalVertices * SizeOf(TR3D_Vertex));
-
-  if totalIndices > 0 then
-    GetMem(meshData.indices, totalIndices * SizeOf(UInt32));
-
-  // Проверяем, что память выделилась
-  if (totalVertices > 0) and (meshData.vertices = nil) then
+  if totalVertices = 0 then
   begin
-    WriteLn('ERROR: ENHANCED: Failed to allocate vertex memory');
-    if meshData.indices <> nil then
-      FreeMem(meshData.indices);
+    WriteLn('ERROR: CreateEnhancedColliderFromModel: No vertices found');
     Exit;
   end;
 
-  if (totalIndices > 0) and (meshData.indices = nil) then
+  WriteLn('INFO: CreateEnhancedColliderFromModel: Total vertices: ', totalVertices,
+          ', indices: ', totalIndices);
+
+  // Выделяем память под meshData
+  Result.meshData.vertexCapacity := totalVertices;
+  Result.meshData.indexCapacity := totalIndices;
+  Result.meshData.vertexCount := totalVertices;
+  Result.meshData.indexCount := totalIndices;
+
+  GetMem(Result.meshData.vertices, totalVertices * SizeOf(TR3D_Vertex));
+  GetMem(Result.meshData.indices, totalIndices * SizeOf(UInt32));
+
+  if (Result.meshData.vertices = nil) or (Result.meshData.indices = nil) then
   begin
-    WriteLn('ERROR: ENHANCED: Failed to allocate index memory');
-    if meshData.vertices <> nil then
-      FreeMem(meshData.vertices);
+    WriteLn('ERROR: CreateEnhancedColliderFromModel: Failed to allocate memory');
+    if Result.meshData.vertices <> nil then FreeMem(Result.meshData.vertices);
+    if Result.meshData.indices <> nil then FreeMem(Result.meshData.indices);
     Exit;
   end;
 
-  // Инициализация указателей
-  r3dVertex := meshData.vertices;
+  // ВЫДЕЛЯЕМ ПАМЯТЬ ПОД МАССИВ ИНДЕКСОВ ТРЕУГОЛЬНИКОВ
+  SetLength(triIndices, totalIndices div 3);
+
+  // Копируем данные из всех мешей
+  dstVertex := Result.meshData.vertices;
   idx := 0;
+  triIdx := 0;
 
-  // КОПИРОВАНИЕ ДАННЫХ
   for i := 0 to model.meshCount - 1 do
   begin
-    vertices := PVector3(model.meshes[i].vertices);
-    normals := PVector3(model.meshes[i].normals);
-    indices := model.meshes[i].indices;
-    triangleCount := model.meshes[i].triangleCount;
+    srcMesh := @model.meshes[i];
+    vertices := PVector3(srcMesh^.vertices);
+    normals := PVector3(srcMesh^.normals);
+    indices := srcMesh^.indices;
+    triangleCount := srcMesh^.triangleCount;
 
     if vertices = nil then Continue;
 
-    // Вариант 1: если есть индексы
-    if (indices <> nil) and (triangleCount > 0) then
+    for j := 0 to triangleCount - 1 do
     begin
-      for j := 0 to triangleCount - 1 do
+      k := j * 3;
+
+      if indices <> nil then
       begin
-        k := j * 3;
+        v0 := vertices[indices[k]];
+        v1 := vertices[indices[k + 1]];
+        v2 := vertices[indices[k + 2]];
 
-        // Получаем вершины треугольника
-        v1 := vertices[indices[k]];
-        v2 := vertices[indices[k + 1]];
-        v3 := vertices[indices[k + 2]];
-
-        // Получаем нормали (если есть)
         if normals <> nil then
         begin
-          n1 := normals[indices[k]];
-          n2 := normals[indices[k + 1]];
-          n3 := normals[indices[k + 2]];
+          n0 := normals[indices[k]];
+          n1 := normals[indices[k + 1]];
+          n2 := normals[indices[k + 2]];
         end
         else
         begin
+          n0 := Vector3Create(0, 0, 0);
           n1 := Vector3Create(0, 0, 0);
           n2 := Vector3Create(0, 0, 0);
-          n3 := Vector3Create(0, 0, 0);
         end;
-
-        // ВЕРШИНА 1
-        r3dVertex^.position := v1;
-        r3dVertex^.normal := n1;
-        r3dVertex^.texcoord := Vector2Create(0, 0);
-        r3dVertex^.color := WHITE;
-        r3dVertex^.tangent := Vector4Create(0, 0, 0, 1);
-        r3dVertex^.boneIds[0] := 0;
-        r3dVertex^.boneIds[1] := 0;
-        r3dVertex^.boneIds[2] := 0;
-        r3dVertex^.boneIds[3] := 0;
-        r3dVertex^.weights[0] := 0;
-        r3dVertex^.weights[1] := 0;
-        r3dVertex^.weights[2] := 0;
-        r3dVertex^.weights[3] := 0;
-
-        // Обновляем bounding box
-        Result.boundingBox.min.x := Min(Result.boundingBox.min.x, v1.x);
-        Result.boundingBox.min.y := Min(Result.boundingBox.min.y, v1.y);
-        Result.boundingBox.min.z := Min(Result.boundingBox.min.z, v1.z);
-        Result.boundingBox.max.x := Max(Result.boundingBox.max.x, v1.x);
-        Result.boundingBox.max.y := Max(Result.boundingBox.max.y, v1.y);
-        Result.boundingBox.max.z := Max(Result.boundingBox.max.z, v1.z);
-
-        if meshData.indices <> nil then
-          meshData.indices[idx] := meshData.vertexCount;
-        Inc(idx);
-        Inc(r3dVertex);
-        Inc(meshData.vertexCount);
-
-        // ВЕРШИНА 2
-        r3dVertex^.position := v2;
-        r3dVertex^.normal := n2;
-        r3dVertex^.texcoord := Vector2Create(1, 0);
-        r3dVertex^.color := WHITE;
-        r3dVertex^.tangent := Vector4Create(0, 0, 0, 1);
-        r3dVertex^.boneIds[0] := 0;
-        r3dVertex^.boneIds[1] := 0;
-        r3dVertex^.boneIds[2] := 0;
-        r3dVertex^.boneIds[3] := 0;
-        r3dVertex^.weights[0] := 0;
-        r3dVertex^.weights[1] := 0;
-        r3dVertex^.weights[2] := 0;
-        r3dVertex^.weights[3] := 0;
-
-        Result.boundingBox.min.x := Min(Result.boundingBox.min.x, v2.x);
-        Result.boundingBox.min.y := Min(Result.boundingBox.min.y, v2.y);
-        Result.boundingBox.min.z := Min(Result.boundingBox.min.z, v2.z);
-        Result.boundingBox.max.x := Max(Result.boundingBox.max.x, v2.x);
-        Result.boundingBox.max.y := Max(Result.boundingBox.max.y, v2.y);
-        Result.boundingBox.max.z := Max(Result.boundingBox.max.z, v2.z);
-
-        if meshData.indices <> nil then
-          meshData.indices[idx] := meshData.vertexCount;
-        Inc(idx);
-        Inc(r3dVertex);
-        Inc(meshData.vertexCount);
-
-        // ВЕРШИНА 3
-        r3dVertex^.position := v3;
-        r3dVertex^.normal := n3;
-        r3dVertex^.texcoord := Vector2Create(0, 1);
-        r3dVertex^.color := WHITE;
-        r3dVertex^.tangent := Vector4Create(0, 0, 0, 1);
-        r3dVertex^.boneIds[0] := 0;
-        r3dVertex^.boneIds[1] := 0;
-        r3dVertex^.boneIds[2] := 0;
-        r3dVertex^.boneIds[3] := 0;
-        r3dVertex^.weights[0] := 0;
-        r3dVertex^.weights[1] := 0;
-        r3dVertex^.weights[2] := 0;
-        r3dVertex^.weights[3] := 0;
-
-        Result.boundingBox.min.x := Min(Result.boundingBox.min.x, v3.x);
-        Result.boundingBox.min.y := Min(Result.boundingBox.min.y, v3.y);
-        Result.boundingBox.min.z := Min(Result.boundingBox.min.z, v3.z);
-        Result.boundingBox.max.x := Max(Result.boundingBox.max.x, v3.x);
-        Result.boundingBox.max.y := Max(Result.boundingBox.max.y, v3.y);
-        Result.boundingBox.max.z := Max(Result.boundingBox.max.z, v3.z);
-
-        if meshData.indices <> nil then
-          meshData.indices[idx] := meshData.vertexCount;
-        Inc(idx);
-        Inc(r3dVertex);
-        Inc(meshData.vertexCount);
-
-        // Увеличиваем счетчик индексов
-        meshData.indexCount := meshData.indexCount + 3;
-      end;
-    end
-    else
-    // Вариант 2: если нет индексов
-    begin
-      // Просто копируем все вершины
-      for j := 0 to model.meshes[i].vertexCount - 1 do
+      end
+      else
       begin
-        r3dVertex^.position := vertices[j];
-
-        if normals <> nil then
-          r3dVertex^.normal := normals[j]
-        else
-          r3dVertex^.normal := Vector3Create(0, 1, 0);
-
-        r3dVertex^.texcoord := Vector2Create(0, 0);
-        r3dVertex^.color := WHITE;
-        r3dVertex^.tangent := Vector4Create(1, 0, 0, 1);
-        r3dVertex^.boneIds[0] := 0;
-        r3dVertex^.boneIds[1] := 0;
-        r3dVertex^.boneIds[2] := 0;
-        r3dVertex^.boneIds[3] := 0;
-        r3dVertex^.weights[0] := 0;
-        r3dVertex^.weights[1] := 0;
-        r3dVertex^.weights[2] := 0;
-        r3dVertex^.weights[3] := 0;
-
-        // Обновляем bounding box
-        Result.boundingBox.min.x := Min(Result.boundingBox.min.x, vertices[j].x);
-        Result.boundingBox.min.y := Min(Result.boundingBox.min.y, vertices[j].y);
-        Result.boundingBox.min.z := Min(Result.boundingBox.min.z, vertices[j].z);
-        Result.boundingBox.max.x := Max(Result.boundingBox.max.x, vertices[j].x);
-        Result.boundingBox.max.y := Max(Result.boundingBox.max.y, vertices[j].y);
-        Result.boundingBox.max.z := Max(Result.boundingBox.max.z, vertices[j].z);
-
-        if meshData.indices <> nil then
-        begin
-          meshData.indices[idx] := meshData.vertexCount;
-          Inc(idx);
-          Inc(meshData.indexCount);
-        end;
-
-        Inc(r3dVertex);
-        Inc(meshData.vertexCount);
+        v0 := vertices[j * 3];
+        v1 := vertices[j * 3 + 1];
+        v2 := vertices[j * 3 + 2];
+        n0 := Vector3Create(0, 0, 0);
+        n1 := Vector3Create(0, 0, 0);
+        n2 := Vector3Create(0, 0, 0);
       end;
+
+      // Сохраняем индекс треугольника для BVH
+      triIndices[triIdx] := triIdx;
+      Inc(triIdx);
+
+      // Вершина 0
+      dstVertex^.position := v0;
+      R3D_PackNormal(@dstVertex^.normal[0], n0);
+      R3D_PackTexCoord(@dstVertex^.texcoord[0], Vector2Create(0, 0));
+      dstVertex^.color := WHITE;
+      R3D_PackTangent(@dstVertex^.tangent[0], Vector4Create(0, 0, 0, 1));
+      FillChar(dstVertex^.boneIndices, SizeOf(dstVertex^.boneIndices), 0);
+      FillChar(dstVertex^.boneWeights, SizeOf(dstVertex^.boneWeights), 0);
+
+      // Обновляем bounding box
+      Result.boundingBox.min.x := Min(Result.boundingBox.min.x, v0.x);
+      Result.boundingBox.min.y := Min(Result.boundingBox.min.y, v0.y);
+      Result.boundingBox.min.z := Min(Result.boundingBox.min.z, v0.z);
+      Result.boundingBox.max.x := Max(Result.boundingBox.max.x, v0.x);
+      Result.boundingBox.max.y := Max(Result.boundingBox.max.y, v0.y);
+      Result.boundingBox.max.z := Max(Result.boundingBox.max.z, v0.z);
+
+      Result.meshData.indices[idx] := (dstVertex - Result.meshData.vertices);
+      Inc(idx);
+      Inc(dstVertex);
+
+      // Вершина 1
+      dstVertex^.position := v1;
+      R3D_PackNormal(@dstVertex^.normal[0], n1);
+      R3D_PackTexCoord(@dstVertex^.texcoord[0], Vector2Create(1, 0));
+      dstVertex^.color := WHITE;
+      R3D_PackTangent(@dstVertex^.tangent[0], Vector4Create(0, 0, 0, 1));
+      FillChar(dstVertex^.boneIndices, SizeOf(dstVertex^.boneIndices), 0);
+      FillChar(dstVertex^.boneWeights, SizeOf(dstVertex^.boneWeights), 0);
+
+      Result.boundingBox.min.x := Min(Result.boundingBox.min.x, v1.x);
+      Result.boundingBox.min.y := Min(Result.boundingBox.min.y, v1.y);
+      Result.boundingBox.min.z := Min(Result.boundingBox.min.z, v1.z);
+      Result.boundingBox.max.x := Max(Result.boundingBox.max.x, v1.x);
+      Result.boundingBox.max.y := Max(Result.boundingBox.max.y, v1.y);
+      Result.boundingBox.max.z := Max(Result.boundingBox.max.z, v1.z);
+
+      Result.meshData.indices[idx] := (dstVertex - Result.meshData.vertices);
+      Inc(idx);
+      Inc(dstVertex);
+
+      // Вершина 2
+      dstVertex^.position := v2;
+      R3D_PackNormal(@dstVertex^.normal[0], n2);
+      R3D_PackTexCoord(@dstVertex^.texcoord[0], Vector2Create(0, 1));
+      dstVertex^.color := WHITE;
+      R3D_PackTangent(@dstVertex^.tangent[0], Vector4Create(0, 0, 0, 1));
+      FillChar(dstVertex^.boneIndices, SizeOf(dstVertex^.boneIndices), 0);
+      FillChar(dstVertex^.boneWeights, SizeOf(dstVertex^.boneWeights), 0);
+
+      Result.boundingBox.min.x := Min(Result.boundingBox.min.x, v2.x);
+      Result.boundingBox.min.y := Min(Result.boundingBox.min.y, v2.y);
+      Result.boundingBox.min.z := Min(Result.boundingBox.min.z, v2.z);
+      Result.boundingBox.max.x := Max(Result.boundingBox.max.x, v2.x);
+      Result.boundingBox.max.y := Max(Result.boundingBox.max.y, v2.y);
+      Result.boundingBox.max.z := Max(Result.boundingBox.max.z, v2.z);
+
+      Result.meshData.indices[idx] := (dstVertex - Result.meshData.vertices);
+      Inc(idx);
+      Inc(dstVertex);
     end;
   end;
 
-  // Проверяем, что все вершины и индексы были скопированы
-  WriteLn('INFO: ENHANCED: Copied ', meshData.vertexCount, ' vertices and ', meshData.indexCount, ' indices');
+  WriteLn('INFO: CreateEnhancedColliderFromModel: Copied ', Result.meshData.vertexCount,
+          ' vertices and ', Result.meshData.indexCount, ' indices');
 
   // Генерируем нормали и тангенты если нужно
-  if (meshData.vertexCount > 0) and (meshData.indexCount > 0) then
+  if Result.meshData.indexCount > 0 then
   begin
-    WriteLn('INFO: ENHANCED: Generating normals and tangents...');
-    R3D_GenMeshDataNormals(@meshData, R3D_PRIMITIVE_TRIANGLE_STRIP);  // R3D_PRIMITIVE_TRIANGLE
-    R3D_GenMeshDataTangents(@meshData, R3D_PRIMITIVE_TRIANGLE_STRIP);// Strip дает лучший результат
+    WriteLn('INFO: CreateEnhancedColliderFromModel: Generating normals and tangents...');
+    R3D_GenMeshDataNormals(@Result.meshData, R3D_PRIMITIVE_TRIANGLES);
+    R3D_GenMeshDataTangents(@Result.meshData, R3D_PRIMITIVE_TRIANGLES);
   end;
 
+  // Строим BVH
+  WriteLn('INFO: CreateEnhancedColliderFromModel: Building BVH for ',
+          Length(triIndices), ' triangles...');
+  SetLength(Result.nodes, 1);
+  Result.rootNode := 0;
+  BuildBVH(Result, 0, triIndices);
+  WriteLn('INFO: CreateEnhancedColliderFromModel: BVH built with ',
+          Length(Result.nodes), ' nodes');
+
   // Заполняем результат
-  Result.meshData := meshData;
   Result.center := GetBoxCenter(Result.boundingBox);
-  Result.radius := Vector3Distance(Result.boundingBox.min, Result.boundingBox.max) / 2.0;
+  Result.radius := Vector3Distance(Result.boundingBox.min, Result.boundingBox.max) * 0.5;
   Result.isValid := True;
 
-  WriteLn('INFO: ENHANCED: Enhanced collider created successfully with ',
-          meshData.vertexCount, ' vertices and ', meshData.indexCount, ' indices');
+  WriteLn('INFO: CreateEnhancedColliderFromModel: Enhanced collider created successfully');
 end;
 
-function GetScaleEnhancedCollider(scale: Single; collider: TEnhancedCollider): TEnhancedCollider;
+function CreateEnhancedColliderFromR3DModel(const model: TR3D_Model): TEnhancedCollider;
 var
-  i: Integer;
-  scaledVertex: PR3D_Vertex;
-  originalVertex: PR3D_Vertex;
+  i, j, triIdx: Integer;
+  totalVertices, totalIndices: Integer;
+  srcMeshData: PR3D_MeshData;
+  dstVertex: PR3D_Vertex;
+  idx: UInt32;
+  triIndices: array of Integer;
+  v0, v1, v2: TVector3;
 begin
   // Инициализация результата
   Result.meshData := Default(TR3D_MeshData);
-  Result.boundingBox.min := Vector3Create(9999, 9999, 9999);
-  Result.boundingBox.max := Vector3Create(-9999, -9999, -9999);
+  Result.boundingBox.min := Vector3Create(Infinity, Infinity, Infinity);
+  Result.boundingBox.max := Vector3Create(-Infinity, -Infinity, -Infinity);
   Result.isValid := False;
+  Result.nodes := nil;
+  Result.rootNode := -1;
 
-  // Проверка валидности исходного коллайдера
+  // Проверка наличия мешей
+  if model.meshCount = 0 then
+  begin
+    WriteLn('ERROR: CreateEnhancedColliderFromR3DModel: Model has no meshes');
+    Exit;
+  end;
+
+  // Проверка наличия meshData
+  if model.meshData = nil then
+  begin
+    WriteLn('ERROR: CreateEnhancedColliderFromR3DModel: Model has no mesh data');
+    Exit;
+  end;
+
+  srcMeshData := model.meshData;
+
+  if srcMeshData^.vertices = nil then
+  begin
+    WriteLn('ERROR: CreateEnhancedColliderFromR3DModel: Mesh has no vertices');
+    Exit;
+  end;
+
+  totalVertices := srcMeshData^.vertexCount;
+  totalIndices := srcMeshData^.indexCount;
+
+  if totalVertices = 0 then
+  begin
+    WriteLn('ERROR: CreateEnhancedColliderFromR3DModel: No vertices found');
+    Exit;
+  end;
+
+  // ВЫДЕЛЯЕМ ПАМЯТЬ ПОД meshData КОЛЛАЙДЕРА
+  Result.meshData.vertexCapacity := totalVertices;
+  Result.meshData.indexCapacity := totalIndices;
+  Result.meshData.vertexCount := totalVertices;
+  Result.meshData.indexCount := totalIndices;
+
+  GetMem(Result.meshData.vertices, totalVertices * SizeOf(TR3D_Vertex));
+  GetMem(Result.meshData.indices, totalIndices * SizeOf(UInt32));
+
+  if (Result.meshData.vertices = nil) or (Result.meshData.indices = nil) then
+  begin
+    WriteLn('ERROR: CreateEnhancedColliderFromR3DModel: Failed to allocate memory');
+    if Result.meshData.vertices <> nil then FreeMem(Result.meshData.vertices);
+    if Result.meshData.indices <> nil then FreeMem(Result.meshData.indices);
+    Exit;
+  end;
+
+  // Копируем вершины и индексы
+  Move(srcMeshData^.vertices^, Result.meshData.vertices^, totalVertices * SizeOf(TR3D_Vertex));
+  Move(srcMeshData^.indices^, Result.meshData.indices^, totalIndices * SizeOf(UInt32));
+
+  // Вычисляем bounding box
+  for i := 0 to totalVertices - 1 do
+  begin
+    Result.boundingBox.min.x := Min(Result.boundingBox.min.x, Result.meshData.vertices[i].position.x);
+    Result.boundingBox.min.y := Min(Result.boundingBox.min.y, Result.meshData.vertices[i].position.y);
+    Result.boundingBox.min.z := Min(Result.boundingBox.min.z, Result.meshData.vertices[i].position.z);
+    Result.boundingBox.max.x := Max(Result.boundingBox.max.x, Result.meshData.vertices[i].position.x);
+    Result.boundingBox.max.y := Max(Result.boundingBox.max.y, Result.meshData.vertices[i].position.y);
+    Result.boundingBox.max.z := Max(Result.boundingBox.max.z, Result.meshData.vertices[i].position.z);
+  end;
+
+  // ВЫДЕЛЯЕМ МАССИВ ДЛЯ BVH
+  SetLength(triIndices, totalIndices div 3);
+  for i := 0 to Length(triIndices) - 1 do
+    triIndices[i] := i;
+
+  // СТРОИМ BVH
+  SetLength(Result.nodes, 1);
+  Result.rootNode := 0;
+  BuildBVH(Result, 0, triIndices);
+
+  // ЗАПОЛНЯЕМ ОСТАЛЬНЫЕ ПОЛЯ
+  Result.center := GetBoxCenter(Result.boundingBox);
+  Result.radius := Vector3Distance(Result.boundingBox.min, Result.boundingBox.max) * 0.5;
+  Result.isValid := True;
+
+  WriteLn('INFO: CreateEnhancedColliderFromR3DModel: Successfully created collider with ',
+          Result.meshData.vertexCount, ' vertices');
+end;
+
+function GetScaleEnhancedCollider(scale: Single; const collider: TEnhancedCollider): TEnhancedCollider;
+var
+  i: Integer;
+  srcVertex, dstVertex: PR3D_Vertex;
+begin
+  // Инициализация результата
+  Result.meshData := Default(TR3D_MeshData);
+  Result.boundingBox.min := Vector3Create(Infinity, Infinity, Infinity);
+  Result.boundingBox.max := Vector3Create(-Infinity, -Infinity, -Infinity);
+  Result.isValid := False;
+  Result.nodes := nil;
+  Result.rootNode := -1;
+
   if not collider.isValid then
   begin
     WriteLn('ERROR: GetScaleEnhancedCollider: Source collider is not valid');
     Exit;
   end;
 
-  if (collider.meshData.vertexCount = 0) or (collider.meshData.vertices = nil) then
+  if collider.meshData.vertexCount = 0 then
   begin
     WriteLn('ERROR: GetScaleEnhancedCollider: Source collider has no vertices');
     Exit;
   end;
 
-  WriteLn('INFO: Scaling enhanced collider with scale = ', scale:0:3);
-  WriteLn('INFO: Source has ', collider.meshData.vertexCount, ' vertices and ',
-          collider.meshData.indexCount, ' indices');
+  WriteLn('INFO: GetScaleEnhancedCollider: Scale = ', scale:0:3);
 
-  // Копируем capacity из исходного
+  // Копируем структуру meshData
   Result.meshData.vertexCapacity := collider.meshData.vertexCount;
   Result.meshData.indexCapacity := collider.meshData.indexCount;
   Result.meshData.vertexCount := collider.meshData.vertexCount;
   Result.meshData.indexCount := collider.meshData.indexCount;
 
-  // Выделяем память для вершин
-  if Result.meshData.vertexCount > 0 then
-    GetMem(Result.meshData.vertices, Result.meshData.vertexCount * SizeOf(TR3D_Vertex));
+  // Выделяем память
+  GetMem(Result.meshData.vertices, Result.meshData.vertexCount * SizeOf(TR3D_Vertex));
+  GetMem(Result.meshData.indices, Result.meshData.indexCount * SizeOf(UInt32));
 
-  // Выделяем память для индексов
-  if Result.meshData.indexCount > 0 then
-    GetMem(Result.meshData.indices, Result.meshData.indexCount * SizeOf(UInt32));
-
-  // Проверяем выделение памяти
-  if (Result.meshData.vertexCount > 0) and (Result.meshData.vertices = nil) then
+  if (Result.meshData.vertices = nil) or (Result.meshData.indices = nil) then
   begin
-    WriteLn('ERROR: GetScaleEnhancedCollider: Failed to allocate vertex memory');
-    if Result.meshData.indices <> nil then
-      FreeMem(Result.meshData.indices);
+    WriteLn('ERROR: GetScaleEnhancedCollider: Failed to allocate memory');
+    if Result.meshData.vertices <> nil then FreeMem(Result.meshData.vertices);
+    if Result.meshData.indices <> nil then FreeMem(Result.meshData.indices);
     Exit;
   end;
 
-  if (Result.meshData.indexCount > 0) and (Result.meshData.indices = nil) then
-  begin
-    WriteLn('ERROR: GetScaleEnhancedCollider: Failed to allocate index memory');
-    if Result.meshData.vertices <> nil then
-      FreeMem(Result.meshData.vertices);
-    Exit;
-  end;
-
-  // Масштабируем вершины
-  originalVertex := collider.meshData.vertices;
-  scaledVertex := Result.meshData.vertices;
+  // Копируем и масштабируем вершины
+  srcVertex := collider.meshData.vertices;
+  dstVertex := Result.meshData.vertices;
 
   for i := 0 to collider.meshData.vertexCount - 1 do
   begin
     // Масштабируем позицию
-    scaledVertex^.position := Vector3Scale(originalVertex^.position, scale);
-
-    // Нормали остаются без изменений (направление не меняется при масштабировании)
-    scaledVertex^.normal := originalVertex^.normal;
+    dstVertex^.position := Vector3Scale(srcVertex^.position, scale);
 
     // Копируем остальные атрибуты
-    scaledVertex^.texcoord := originalVertex^.texcoord;
-    scaledVertex^.color := originalVertex^.color;
-    scaledVertex^.tangent := originalVertex^.tangent;
-    scaledVertex^.boneIds[0] := originalVertex^.boneIds[0];
-    scaledVertex^.boneIds[1] := originalVertex^.boneIds[1];
-    scaledVertex^.boneIds[2] := originalVertex^.boneIds[2];
-    scaledVertex^.boneIds[3] := originalVertex^.boneIds[3];
-    scaledVertex^.weights[0] := originalVertex^.weights[0];
-    scaledVertex^.weights[1] := originalVertex^.weights[1];
-    scaledVertex^.weights[2] := originalVertex^.weights[2];
-    scaledVertex^.weights[3] := originalVertex^.weights[3];
+    dstVertex^.normal[0] := srcVertex^.normal[0];
+    dstVertex^.normal[1] := srcVertex^.normal[1];
+    dstVertex^.normal[2] := srcVertex^.normal[2];
+    dstVertex^.normal[3] := srcVertex^.normal[3];
+
+    dstVertex^.texcoord[0] := srcVertex^.texcoord[0];
+    dstVertex^.texcoord[1] := srcVertex^.texcoord[1];
+
+    dstVertex^.color := srcVertex^.color;
+
+    dstVertex^.tangent[0] := srcVertex^.tangent[0];
+    dstVertex^.tangent[1] := srcVertex^.tangent[1];
+    dstVertex^.tangent[2] := srcVertex^.tangent[2];
+    dstVertex^.tangent[3] := srcVertex^.tangent[3];
+
+    dstVertex^.boneIndices[0] := srcVertex^.boneIndices[0];
+    dstVertex^.boneIndices[1] := srcVertex^.boneIndices[1];
+    dstVertex^.boneIndices[2] := srcVertex^.boneIndices[2];
+    dstVertex^.boneIndices[3] := srcVertex^.boneIndices[3];
+
+    dstVertex^.boneWeights[0] := srcVertex^.boneWeights[0];
+    dstVertex^.boneWeights[1] := srcVertex^.boneWeights[1];
+    dstVertex^.boneWeights[2] := srcVertex^.boneWeights[2];
+    dstVertex^.boneWeights[3] := srcVertex^.boneWeights[3];
 
     // Обновляем bounding box
-    Result.boundingBox.min.x := Min(Result.boundingBox.min.x, scaledVertex^.position.x);
-    Result.boundingBox.min.y := Min(Result.boundingBox.min.y, scaledVertex^.position.y);
-    Result.boundingBox.min.z := Min(Result.boundingBox.min.z, scaledVertex^.position.z);
-    Result.boundingBox.max.x := Max(Result.boundingBox.max.x, scaledVertex^.position.x);
-    Result.boundingBox.max.y := Max(Result.boundingBox.max.y, scaledVertex^.position.y);
-    Result.boundingBox.max.z := Max(Result.boundingBox.max.z, scaledVertex^.position.z);
+    Result.boundingBox.min.x := Min(Result.boundingBox.min.x, dstVertex^.position.x);
+    Result.boundingBox.min.y := Min(Result.boundingBox.min.y, dstVertex^.position.y);
+    Result.boundingBox.min.z := Min(Result.boundingBox.min.z, dstVertex^.position.z);
+    Result.boundingBox.max.x := Max(Result.boundingBox.max.x, dstVertex^.position.x);
+    Result.boundingBox.max.y := Max(Result.boundingBox.max.y, dstVertex^.position.y);
+    Result.boundingBox.max.z := Max(Result.boundingBox.max.z, dstVertex^.position.z);
 
-    Inc(originalVertex);
-    Inc(scaledVertex);
+    Inc(srcVertex);
+    Inc(dstVertex);
   end;
 
   // Копируем индексы (без изменений)
-  if (collider.meshData.indexCount > 0) and (collider.meshData.indices <> nil) then
-  begin
-    Move(collider.meshData.indices^, Result.meshData.indices^,
-         collider.meshData.indexCount * SizeOf(UInt32));
-  end;
+  Move(collider.meshData.indices^, Result.meshData.indices^,
+       collider.meshData.indexCount * SizeOf(UInt32));
 
-  // Вычисляем центр и радиус
+  // Для масштабированного коллайдера BVH нужно перестроить
+  SetLength(triIndices, Result.meshData.indexCount div 3);
+  for i := 0 to Length(triIndices) - 1 do
+    triIndices[i] := i;
+
+  SetLength(Result.nodes, 1);
+  Result.rootNode := 0;
+  BuildBVH(Result, 0, triIndices);
+
   Result.center := GetBoxCenter(Result.boundingBox);
-  Result.radius := Vector3Distance(Result.boundingBox.min, Result.boundingBox.max) / 2.0;
+  Result.radius := Vector3Distance(Result.boundingBox.min, Result.boundingBox.max) * 0.5;
   Result.isValid := True;
 
-  WriteLn('INFO: Scaled enhanced collider created successfully with ',
+  WriteLn('INFO: GetScaleEnhancedCollider: Created successfully with ',
           Result.meshData.vertexCount, ' vertices');
-  WriteLn('INFO: New bounds: min(', Result.boundingBox.min.x:0:2, ', ',
-          Result.boundingBox.min.y:0:2, ', ', Result.boundingBox.min.z:0:2,
-          ') max(', Result.boundingBox.max.x:0:2, ', ',
-          Result.boundingBox.max.y:0:2, ', ', Result.boundingBox.max.z:0:2, ')');
 end;
 
 function EnhancedCollisionCheck(capsule: TR3D_Capsule; var movement: TVector3;
-  collider: TEnhancedCollider; transform: TMatrix): TVector3;
+  const collider: TEnhancedCollider; const transform: TMatrix): TVector3;
 var
   capsuleCenter, transformedCenter: TVector3;
   distanceToCenter, combinedRadius: Single;
   collisionNormal: TVector3;
   slideMovement: TVector3;
-  movementChanged: Boolean;
 begin
   Result := movement;
 
@@ -454,35 +692,23 @@ begin
 
   if distanceToCenter > combinedRadius then Exit;
 
-  // Используем sliding
+  // Используем R3D_SlideCapsuleMesh из kinematics
+  collisionNormal := Vector3Create(0, 0, 0);
   slideMovement := R3D_SlideCapsuleMesh(capsule, movement, collider.meshData, transform, @collisionNormal);
 
-  // Проверяем, изменилось ли движение
-  movementChanged := false;
-  if (abs(slideMovement.x - movement.x) > 0.001) or
-     (abs(slideMovement.y - movement.y) > 0.001) or
-     (abs(slideMovement.z - movement.z) > 0.001) then
-    movementChanged := true;
-
-  // Если движение изменилось и есть нормаль коллизии
-  if movementChanged and (Vector3Length(collisionNormal) > 0.5) then
+  // Если есть коллизия и движение очень маленькое, добавляем небольшое отталкивание
+  if (Vector3Length(collisionNormal) > 0.5) and (Vector3Length(movement) < 0.5) then
   begin
-    // Для статических коллизий (малое движение) добавляем отталкивание
-    if Vector3Length(movement) < 0.5 then
-    begin
-      slideMovement := R3D_SlideCapsuleMesh(capsule, movement, collider.meshData, transform, @collisionNormal);
-      slideMovement := Vector3Add(slideMovement,
-        Vector3Scale(Vector3Normalize(collisionNormal), 0.1));
-    end;
+    slideMovement := Vector3Add(slideMovement,
+      Vector3Scale(Vector3Normalize(collisionNormal), 0.05));
   end;
 
   Result := slideMovement;
 end;
 
-function EnhancedGroundedCheck(capsule: TR3D_Capsule;
-  collider: TEnhancedCollider; transform: TMatrix): Boolean;
+function EnhancedGroundedCheck(capsule: TR3D_Capsule; const collider: TEnhancedCollider;
+  const transform: TMatrix): Boolean;
 var
-  capsuleBottom: TVector3;
   ray: TRay;
   hitInfo: TRayCollision;
   capsuleCenter, transformedCenter: TVector3;
@@ -501,53 +727,59 @@ begin
 
   if distanceToCenter > combinedRadius then Exit;
 
-  // Детальная проверка рейкастингом
-  capsuleBottom := GetCapsuleCenter(capsule);
-  capsuleBottom.y := capsuleBottom.y - capsule.radius - 0.1;
-
-  ray.position := capsuleBottom;
+  // Используем R3D_RaycastMesh из shape
+  ray.position := GetCapsuleCenter(capsule);
+  ray.position.y := ray.position.y - capsule.radius - 0.1;
   ray.direction := Vector3Create(0, -1, 0);
 
   hitInfo := R3D_RaycastMesh(ray, collider.meshData, transform);
 
-  if hitInfo.hit then
-    Result := hitInfo.distance <= 1.0;
+  Result := hitInfo.hit and (hitInfo.distance <= 1.0);
 end;
 
-function GetBoxCenter(box: TBoundingBox): TVector3;
+procedure FreeEnhancedCollider(var collider: TEnhancedCollider);
 begin
-  Result := Vector3Scale(Vector3Add(box.min, box.max), 0.5);
+  if collider.meshData.vertices <> nil then
+    FreeMem(collider.meshData.vertices);
+  if collider.meshData.indices <> nil then
+    FreeMem(collider.meshData.indices);
+
+  collider.meshData := Default(TR3D_MeshData);
+  collider.nodes := nil;
+  collider.isValid := False;
+  collider.rootNode := -1;
 end;
 
-function GetCapsuleCenter(capsule: TR3D_Capsule): TVector3;
+function GetBoxCenter(const box: TBoundingBox): TVector3;
 begin
-  Result := Vector3Scale(Vector3Add(capsule.start, capsule.end_), 0.5);
+  Result.x := (box.min.x + box.max.x) * 0.5;
+  Result.y := (box.min.y + box.max.y) * 0.5;
+  Result.z := (box.min.z + box.max.z) * 0.5;
 end;
 
-// Функция для создания матрицы из позиции и направления
+function GetCapsuleCenter(const capsule: TR3D_Capsule): TVector3;
+begin
+  Result.x := (capsule.start.x + capsule.end_.x) * 0.5;
+  Result.y := (capsule.start.y + capsule.end_.y) * 0.5;
+  Result.z := (capsule.start.z + capsule.end_.z) * 0.5;
+end;
+
 function CreateMatrixFromPositionAndDirection(const Pos, Dir: TVector3): TMatrix;
 var
   up, right, forward_: TVector3;
 begin
-  // Нормализуем направление (ось Z)
   forward_ := Vector3Normalize(Dir);
 
-  // Создаем временный up вектор (если forward почти вертикальный, используем другой up)
-  if (abs(forward_.y) > 0.99) then
+  if abs(forward_.y) > 0.99 then
     up := Vector3Create(0, 0, 1)
   else
     up := Vector3Create(0, 1, 0);
 
-  // Вычисляем right вектор (ось X)
   right := Vector3Normalize(Vector3CrossProduct(up, forward_));
-
-  // Пересчитываем up вектор (ось Y) для ортогональности
   up := Vector3Normalize(Vector3CrossProduct(forward_, right));
 
-  // Создаем матрицу
   Result := MatrixIdentity();
 
-  // Заполняем оси
   Result.m0 := right.x;    Result.m4 := up.x;    Result.m8 := forward_.x;    Result.m12 := Pos.x;
   Result.m1 := right.y;    Result.m5 := up.y;    Result.m9 := forward_.y;    Result.m13 := Pos.y;
   Result.m2 := right.z;    Result.m6 := up.z;    Result.m10 := forward_.z;   Result.m14 := Pos.z;

@@ -4,61 +4,58 @@ interface
 uses
   RayLib, RayMath, Classes, SysUtils, SpaceEngine, uSpaceShip, DigestMath, Math;
 const
-  // === СИНХРОНИЗАЦИЯ С ИГРОКОМ ===
-  AI_INPUT_STEP      = 0.2;    // Изменено на 1.0 для полного газа (было 0.15)
-  // === ПОВЕДЕНИЕ И ДАЛЬНОСТИ ===
-  AI_SCAN_RANGE      = 180.0;
-  AI_LOSS_RANGE      = 250.0;
-  AI_ATTACK_RANGE    = 110.0;
-  AI_CLOSE_RANGE     = 25.0;   // Дистанция начала маневра прохода (FlyBy)
+  AI_INPUT_STEP      = 0.2;
+  AI_SCAN_RANGE      = 250.0;
+  AI_LOSS_RANGE      = 350.0;
+  AI_ATTACK_RANGE    = 150.0;
+  AI_SHOOT_RANGE     = 130.0;
+  AI_MIN_SHOOT       = 3.0;
+  AI_CLOSE_RANGE     = 30.0;
   AI_RETREAT_HEALTH  = 25.0;
-  // === ИЗБЕГАНИЕ ПРЕПЯТСТВИЙ ===
+  AI_FLEE_RANGE      = 350.0;
   AVOID_RADIUS       = 60.0;
   AVOID_CONE_DEG     = 70.0;
   AVOID_STRENGTH     = 2.0;
-  // === СТРЕЛЬБА ===
-  SHOOT_ALIGN_ELITE  = 8.0;
-  SHOOT_ALIGN_NOOB   = 25.0;
+  SHOOT_ALIGN_ELITE  = 3.0;
+  SHOOT_ALIGN_NOOB   = 15.0;
+  LASER_SPEED        = 70.0;
 type
-  TAiState = (asPatrol, asAttack, asReturn);
-  // Фазы атаки для реализации тактики "Boom & Zoom"
+  TAiState = (asPatrol, asAttack, asFlee, asReturn);
   TAttackPhase = (apApproach, apFlyBy, apReturn, apRetreat);
   TVector3Array = array of TVector3;
 
-  { TAiShip - Полностью переписанный ИИ кораблей }
   TAiShip = class(TSpaceShip)
   private
     FAiState: TAiState;
     FTarget: TSpaceActor;
     FAttackTimer: Single;
-    FProvoked: Boolean;            // Флаг провокации для торговцев
-    FPatrolPoints: TVector3Array;  // Массив точек маршрута
+    FProvoked: Boolean;
+    FPatrolPoints: TVector3Array;
     FCurrentPointIndex: Integer;
     FPatrolRadius: Single;
     FPatrolAngle: Single;
-    // Управление (значения от -1 до 1)
     FDesiredForward: Single;
     FDesiredRight: Single;
     FDesiredUp: Single;
-    // Стрельба AI
     FAIShootDelay: Single;
-    FAILeftShootTimer: Single;
     FShootAlignmentThreshold: Single;
     FLastShotTime: Single;
-
-    // === НОВАЯ ТАКТИКА ===
     FAttackPhase: TAttackPhase;
-    FFlyByTarget: TVector3;      // Точка, к которой летим для прохода мимо цели
-    FVerticalDir: Single;        // Направление уклонения: 1.0 (вверх) или -1.0 (вниз)
-
+    FFlyByTarget: TVector3;
+    FVerticalDir: Single;
+    FFlankDirection: Integer;
+    FAggressor: TSpaceActor;
+    FFrustation: Single;
     procedure FindTarget;
     procedure AvoidObstacles;
     procedure UpdatePatrol(DeltaTime: Single);
     procedure UpdateAttack(DeltaTime: Single);
+    procedure UpdateFlee(DeltaTime: Single);
     procedure UpdateReturn(DeltaTime: Single);
     procedure ApplyControls;
     function IsAlignedToTarget(const TargetPos: TVector3; ThresholdDeg: Single): Boolean;
-    function FindNearestShip(const ExcludeActor: TSpaceActor): TSpaceActor;
+    function IsLosingCombat: Boolean;
+    function FindNearestStation: TSpaceActor;
   public
     constructor Create(const AParent: TSpaceEngine; ShipClass_: TShipClass); reintroduce;
     procedure Update(const DeltaTime: Single); override;
@@ -72,22 +69,18 @@ type
 implementation
 uses uStation, uLaser;
 
-{ TAiShip }
 constructor TAiShip.Create(const AParent: TSpaceEngine; ShipClass_: TShipClass);
 begin
   inherited Create(AParent, ShipClass_);
-  // === ФИЗИКА И СИНХРОНИЗАЦИЯ С ИГРОКОМ ===
   if MaxSpeed < 1 then MaxSpeed := 25.0;
   TurnRate := 140;
-  TurnResponse := 5;          // Плавный поворот как у игрока
-  ThrottleResponse := 5;      // Плавный разгон как у игрока
+  TurnResponse := 5;
+  ThrottleResponse := 5;
   AlignToHorizon := True;
   DoCollision := True;
-  // === НАСТРОЙКА СВЕЧЕНИЯ (для работы inherited Update) ===
-  EnergyTrail := 60.0;        // Яркость следа двигателя
-  if TrailColor.a = 0 then    // Если цвет не задан -> оранжевый
+  EnergyTrail := 60.0;
+  if TrailColor.a = 0 then
     TrailColor := ColorCreate(255, 180, 50, 255);
-  // Инициализация AI
   FAiState := asPatrol;
   FTarget := nil;
   FAttackTimer := 0;
@@ -99,22 +92,19 @@ begin
   FDesiredForward := 0;
   FDesiredRight := 0;
   FDesiredUp := 0;
-  FAILeftShootTimer := 0;
   FLastShotTime := 0;
-
-  // === ИНИЦИАЛИЗАЦИЯ ТАКТИКИ ===
   FAttackPhase := apApproach;
   FFlyByTarget := Vector3Zero();
   FVerticalDir := 1.0;
-
-  // Точность и скорострельность по рейтингу
+  FAggressor := nil;
+  FFrustation := 0;
   case ShipRaiting of
-    Elite:        begin FAIShootDelay := 0.30; FShootAlignmentThreshold := SHOOT_ALIGN_ELITE;  end;
-    Deadly:       begin FAIShootDelay := 0.38; FShootAlignmentThreshold := 11.0; end;
-    Dangerous:    begin FAIShootDelay := 0.45; FShootAlignmentThreshold := 14.0; end;
-    Competent:    begin FAIShootDelay := 0.52; FShootAlignmentThreshold := 17.0; end;
-    AboveAverage: begin FAIShootDelay := 0.60; FShootAlignmentThreshold := 20.0; end;
-    else          begin FAIShootDelay := 0.70; FShootAlignmentThreshold := SHOOT_ALIGN_NOOB; end;
+    Elite:        begin FAIShootDelay := 0.25; FShootAlignmentThreshold := SHOOT_ALIGN_ELITE;  end;
+    Deadly:       begin FAIShootDelay := 0.30; FShootAlignmentThreshold := 4.0; end;
+    Dangerous:    begin FAIShootDelay := 0.35; FShootAlignmentThreshold := 5.0; end;
+    Competent:    begin FAIShootDelay := 0.40; FShootAlignmentThreshold := 7.0; end;
+    AboveAverage: begin FAIShootDelay := 0.50; FShootAlignmentThreshold := 10.0; end;
+    else          begin FAIShootDelay := 0.60; FShootAlignmentThreshold := SHOOT_ALIGN_NOOB; end;
   end;
 end;
 
@@ -128,32 +118,6 @@ procedure TAiShip.ClearPatrolPoints;
 begin
   FPatrolPoints := nil;
   FCurrentPointIndex := 0;
-end;
-
-function TAiShip.FindNearestShip(const ExcludeActor: TSpaceActor): TSpaceActor;
-var
-  i: Integer;
-  actor: TSpaceActor;
-  dist, bestDist: Single;
-begin
-  Result := nil;
-  bestDist := 150.0;
-  if Engine = nil then Exit;
-  for i := 0 to Engine.Count - 1 do
-  begin
-    actor := Engine.Items[i];
-    if (actor = nil) or (actor = Self) or (actor = ExcludeActor) or
-       actor.IsDead or (actor.ShipType = Station) then Continue;
-    if (actor is TSpaceShip) or (actor is TSpaceActor) then
-    begin
-      dist := Vector3Distance(Position, actor.Position);
-      if dist < bestDist then
-      begin
-        bestDist := dist;
-        Result := actor;
-      end;
-    end;
-  end;
 end;
 
 procedure TAiShip.FindTarget;
@@ -187,11 +151,13 @@ begin
         if FProvoked and (actor.ShipType <> Station) and (actor <> Self) then
         begin
           dist := Vector3Distance(Position, actor.Position);
-          if (dist < bestDist) and (dist < 100) then
-          begin
-            bestDist := dist;
-            bestTarget := actor;
-          end;
+          if (dist < bestDist) and (dist < 100) then begin bestDist := dist; bestTarget := actor; end;
+        end;
+      Enemy:
+        if (actor.ShipType <> Station) and (actor <> Self) then
+        begin
+          dist := Vector3Distance(Position, actor.Position);
+          if dist < bestDist then begin bestDist := dist; bestTarget := actor; end;
         end;
     end;
   end;
@@ -199,10 +165,35 @@ begin
   begin
     FTarget := bestTarget;
     FAiState := asAttack;
-    FAttackPhase := apApproach; // Сброс фазы при новой цели
+    FAttackPhase := apApproach;
     FAttackTimer := 0;
-    // Случайный выбор стороны для первого прохода
     if Random < 0.5 then FVerticalDir := 1.0 else FVerticalDir := -1.0;
+  end;
+end;
+
+function TAiShip.IsLosingCombat: Boolean;
+begin
+  Result := False;
+  if HullHealth <= 0 then begin Result := True; Exit; end;
+  if (ShieldHealth + HullHealth) < (SHIELD_MAX_HEALTH + HULL_MAX_HEALTH) * 0.25 then
+    Result := True;
+end;
+
+function TAiShip.FindNearestStation: TSpaceActor;
+var
+  i: Integer;
+  dist, bestDist: Single;
+begin
+  Result := nil;
+  bestDist := 100000.0;
+  if Engine = nil then Exit;
+  for i := 0 to Engine.Count - 1 do
+  begin
+    if Engine.Items[i] is TSpaceStation then
+    begin
+      dist := Vector3Distance(Position, Engine.Items[i].Position);
+      if dist < bestDist then begin bestDist := dist; Result := Engine.Items[i]; end;
+    end;
   end;
 end;
 
@@ -258,7 +249,6 @@ begin
   FDesiredForward := Clamp(FDesiredForward, -1.0, 1.0);
   FDesiredRight   := Clamp(FDesiredRight, -1.0, 1.0);
   FDesiredUp      := Clamp(FDesiredUp, -1.0, 1.0);
-  // Применяем к кораблю с тем же шагом, что у игрока
   InputForward := FDesiredForward * AI_INPUT_STEP;
   InputLeft := FDesiredRight * AI_INPUT_STEP;
   InputUp := FDesiredUp * AI_INPUT_STEP;
@@ -272,6 +262,7 @@ var
   targetPoint, toPoint: TVector3;
   dist: Single;
 begin
+  AlignToHorizon := True;
   FindTarget;
   if FAiState = asAttack then Exit;
   if Length(FPatrolPoints) = 0 then
@@ -289,7 +280,7 @@ begin
   dist := Vector3Length(toPoint);
   if dist > 12.0 then
   begin
-    RotateTowards(targetPoint, TurnRate, DeltaTime); // Используем надежный RotateTowards
+    RotateTowards(targetPoint, TurnRate, DeltaTime);
     FDesiredForward := 0.7;
   end
   else
@@ -314,23 +305,177 @@ begin
   ApplyControls;
 end;
 
-// === НОВАЯ ТАКТИКА: ПРОХОД НА ПОЛНОЙ СКОРОСТИ (BOOM & ZOOM) ===
 procedure TAiShip.UpdateAttack(DeltaTime: Single);
 var
-  dist: Single;
+  dist, distToLead: Single;
   canShootNow: Boolean;
-  predictedTargetPos: TVector3;
-  VecToTarget: TVector3;
-  IsTargetBehind: Boolean;
-  IsFacingTarget: Boolean;
-  RetreatPoint: TVector3;
+  predictedTargetPos, VecToTarget, RetreatPoint: TVector3;
+  IsTargetBehind, IsFacingTarget: Boolean;
+  leadTime: Single;
+  relPos: TVector3;
+  dRight, dUp, dForward: Single;
+  shootThreshold: Single;
+  steerMag: Single;
 begin
   if (FTarget = nil) or FTarget.IsDead then
   begin
     if ShipType = Traider then FProvoked := False;
+    AlignToHorizon := True;
     FAiState := asPatrol;
     Exit;
   end;
+
+  dist := Vector3Distance(Position, FTarget.Position);
+  if dist > AI_LOSS_RANGE then
+  begin
+    if ShipType = Traider then FProvoked := False;
+    AlignToHorizon := True;
+    FAiState := asPatrol;
+    Exit;
+  end;
+
+  if IsLosingCombat then
+  begin
+    FAiState := asFlee;
+    FAttackPhase := apApproach;
+    Exit;
+  end;
+
+  AlignToHorizon := False;
+
+  VecToTarget := Vector3Subtract(FTarget.Position, Position);
+  if Vector3LengthSqr(VecToTarget) > 0.001 then
+    VecToTarget := Vector3Normalize(VecToTarget)
+  else
+    VecToTarget := GetForward();
+
+  IsTargetBehind := Vector3DotProduct(GetForward(), VecToTarget) < 0.0;
+  IsFacingTarget := Vector3DotProduct(GetForward(), VecToTarget) > 0.5;
+
+  leadTime := dist / LASER_SPEED;
+  if leadTime > 2.0 then leadTime := 2.0;
+  predictedTargetPos := Vector3Add(FTarget.Position, Vector3Scale(FTarget.GetVelocity, leadTime));
+  distToLead := Vector3Distance(Position, predictedTargetPos);
+
+  relPos := Vector3Subtract(predictedTargetPos, Position);
+  if Vector3LengthSqr(relPos) > 0.001 then
+    relPos := Vector3Normalize(relPos)
+  else
+    relPos := GetForward();
+
+  dRight   := Vector3DotProduct(relPos, GetRight());
+  dUp      := Vector3DotProduct(relPos, GetUp());
+  dForward := Vector3DotProduct(relPos, GetForward());
+
+  if IsLaserOverheated and (FAttackPhase <> apRetreat) then
+    FAttackPhase := apRetreat;
+
+  InputLeft := 0;
+  InputUp := 0;
+  InputYawLeft := 0;
+  InputRollRight := 0;
+  InputPitchDown := 0;
+
+  case FAttackPhase of
+    apRetreat:
+      begin
+        RetreatPoint := Vector3Add(Position, Vector3Scale(Vector3Normalize(Vector3Subtract(Position, FTarget.Position)), 150));
+        RotateTowards(RetreatPoint, TurnRate, DeltaTime);
+        FDesiredForward := 1.0;
+        InputRollRight := Sin(GetTime() * 2.0) * 0.3;
+        if not IsLaserOverheated then
+        begin
+          FAttackPhase := apFlyBy;
+          if Random < 0.5 then FVerticalDir := 1.0 else FVerticalDir := -1.0;
+          FFlyByTarget := Vector3Add(FTarget.Position, Vector3Scale(GetUp(), 50 * FVerticalDir));
+        end;
+      end;
+
+    apApproach:
+      begin
+        if dist > AI_SHOOT_RANGE then
+          FDesiredForward := 0.95
+        else if dist > AI_CLOSE_RANGE then
+          FDesiredForward := 0.7
+        else
+          FDesiredForward := 0.5;
+
+        steerMag := Abs(dRight);
+        if steerMag < 0.004 then steerMag := 0.004;
+        InputRollRight := -Sign(dRight) * Sqrt(steerMag / 0.004) * 0.5;
+        InputRollRight := Clamp(InputRollRight, -1.0, 1.0);
+
+        steerMag := Abs(dUp);
+        if steerMag < 0.004 then steerMag := 0.004;
+        InputPitchDown := -Sign(dUp) * Sqrt(steerMag / 0.004) * 0.5;
+        InputPitchDown := Clamp(InputPitchDown, -1.0, 1.0);
+
+        if dist < AI_CLOSE_RANGE then
+        begin
+          FAttackPhase := apFlyBy;
+          if Random < 0.5 then FVerticalDir := 1.0 else FVerticalDir := -1.0;
+          FFlyByTarget := Vector3Add(FTarget.Position, Vector3Scale(GetUp(), 50 * FVerticalDir));
+        end;
+      end;
+
+    apFlyBy:
+      begin
+        RotateTowards(FFlyByTarget, TurnRate, DeltaTime);
+        FDesiredForward := 1.0;
+
+        relPos := Vector3Subtract(FFlyByTarget, Position);
+        if Vector3LengthSqr(relPos) > 0.001 then
+          relPos := Vector3Normalize(relPos);
+        dRight := Vector3DotProduct(relPos, GetRight());
+        dUp := Vector3DotProduct(relPos, GetUp());
+
+        steerMag := Abs(dRight);
+        if steerMag < 0.004 then steerMag := 0.004;
+        InputRollRight := -Sign(dRight) * Sqrt(steerMag / 0.004) * 0.5;
+
+        steerMag := Abs(dUp);
+        if steerMag < 0.004 then steerMag := 0.004;
+        InputPitchDown := -Sign(dUp) * Sqrt(steerMag / 0.004) * 0.5;
+
+        if IsTargetBehind then
+          FAttackPhase := apReturn;
+      end;
+
+    apReturn:
+      begin
+        FDesiredForward := 0.8;
+
+        steerMag := Abs(dRight);
+        if steerMag < 0.004 then steerMag := 0.004;
+        InputRollRight := -Sign(dRight) * Sqrt(steerMag / 0.004) * 0.5;
+        InputRollRight := Clamp(InputRollRight, -1.0, 1.0);
+
+        steerMag := Abs(dUp);
+        if steerMag < 0.004 then steerMag := 0.004;
+        InputPitchDown := -Sign(dUp) * Sqrt(steerMag / 0.004) * 0.5;
+        InputPitchDown := Clamp(InputPitchDown, -1.0, 1.0);
+
+        if IsFacingTarget then
+          FAttackPhase := apApproach;
+      end;
+  end;
+
+  shootThreshold := FShootAlignmentThreshold * (0.5 + 0.5 * Min(distToLead / AI_SHOOT_RANGE, 1.0));
+
+  canShootNow := (not IsLaserOverheated) and
+                 IsAlignedToTarget(predictedTargetPos, shootThreshold) and
+                 (dist < AI_SHOOT_RANGE) and (dist > AI_MIN_SHOOT) and
+                 ((GetTime() - FLastShotTime) > FAIShootDelay);
+  if canShootNow then
+  begin
+    Shoot;
+    FLastShotTime := GetTime();
+  end;
+
+  AvoidObstacles;
+
+  InputForward := FDesiredForward;
+end;
 
   dist := Vector3Distance(Position, FTarget.Position);
   if dist > AI_LOSS_RANGE then
@@ -340,126 +485,228 @@ begin
     Exit;
   end;
 
-  // Если здоровье критическое — уход на базу
-  if ShieldHealth < AI_RETREAT_HEALTH then
+  if IsLosingCombat then
   begin
-    FAiState := asReturn;
+    FAiState := asFlee;
+    FAttackPhase := apApproach;
     Exit;
   end;
 
-  // === ВЕКТОРНЫЕ РАСЧЕТЫ ===
   VecToTarget := Vector3Subtract(FTarget.Position, Position);
   if Vector3LengthSqr(VecToTarget) > 0.001 then
     VecToTarget := Vector3Normalize(VecToTarget)
   else
     VecToTarget := GetForward();
 
-  // Проверяем, где находится цель: сзади (Dot < 0) или спереди
   IsTargetBehind := Vector3DotProduct(GetForward(), VecToTarget) < 0.0;
-  // Проверяем, смотрим ли мы примерно на цель (угол < 60 град)
   IsFacingTarget := Vector3DotProduct(GetForward(), VecToTarget) > 0.5;
 
-  // Упреждение для прицеливания
-  predictedTargetPos := Vector3Add(FTarget.Position, Vector3Scale(FTarget.GetVelocity, 0.3));
+  leadTime := dist / LASER_SPEED;
+  if leadTime > 2.0 then leadTime := 2.0;
+  predictedTargetPos := Vector3Add(FTarget.Position, Vector3Scale(FTarget.GetVelocity, leadTime));
+  distToLead := Vector3Distance(Position, predictedTargetPos);
 
-  // === ПРОВЕРКА ПЕРЕГРЕВА (ПРИОРИТЕТ) ===
-  if IsLaserOverheated then
-  begin
+  relPos := Vector3Subtract(predictedTargetPos, Position);
+  if Vector3LengthSqr(relPos) > 0.001 then
+    relPos := Vector3Normalize(relPos)
+  else
+    relPos := GetForward();
+
+  dRight   := Vector3DotProduct(relPos, GetRight());
+  dUp      := Vector3DotProduct(relPos, GetUp());
+  dForward := Vector3DotProduct(relPos, GetForward());
+
+  if IsLaserOverheated and (FAttackPhase <> apRetreat) then
     FAttackPhase := apRetreat;
-  end;
 
-  // === МАШИНА СОСТОЯНИЙ АТАКИ ===
+  InputLeft := 0;
+  InputUp := 0;
+  InputYawLeft := 0;
+
   case FAttackPhase of
     apRetreat:
       begin
-        // 🔥 ОТСТУПЛЕНИЕ ПРИ ПЕРЕГРЕВЕ
-        // Разворот от цели и полет назад
-        // Ищем точку позади корабля, чтобы улететь от цели
-        RetreatPoint := Vector3Add(Position, Vector3Scale(Vector3Normalize(Vector3Subtract(Position, FTarget.Position)), 100));
+        RetreatPoint := Vector3Add(Position, Vector3Scale(Vector3Normalize(Vector3Subtract(Position, FTarget.Position)), 150));
         RotateTowards(RetreatPoint, TurnRate, DeltaTime);
-
-        FDesiredForward := 1.0; // Полный газ назад
-        FDesiredRight := 0; FDesiredUp := 0;
-
-        // Если остыли, возобновляем атаку
+        FDesiredForward := 1.0;
+        InputLeft := Sin(GetTime() * 1.5) * 0.3;
+        InputUp := Cos(GetTime() * 1.2) * 0.2;
+        InputRollRight := Sin(GetTime() * 2.0) * 0.3;
         if not IsLaserOverheated then
         begin
-          FAttackPhase := apApproach;
+          FAttackPhase := apFlyBy;
+          if Random < 0.5 then FVerticalDir := 1.0 else FVerticalDir := -1.0;
+          FFlyByTarget := Vector3Add(FTarget.Position, Vector3Scale(GetUp(), 50 * FVerticalDir));
         end;
       end;
 
     apApproach:
       begin
-        // 🚀 ЗАХОД НА ЦЕЛЬ
-        // Летим прямо к цели на полной скорости
-        RotateTowards(predictedTargetPos, TurnRate, DeltaTime);
+        if dist > AI_SHOOT_RANGE then
+          FDesiredForward := 0.95
+        else if dist > AI_CLOSE_RANGE then
+          FDesiredForward := 0.7
+        else
+          FDesiredForward := 0.5;
 
-        FDesiredForward := 1.0; // Полный газ!
-        FDesiredRight := 0;
-        FDesiredUp := 0;
+        rollRate := 2.0;
+        pitchRate := 4.0;
 
-        // Стреляем, если целимся
-        if IsAlignedToTarget(predictedTargetPos, FShootAlignmentThreshold) and (dist < 100) then
-          Shoot;
+        if dRight > 0.004 then
+          InputRollRight := -rollRate * Sqrt(dRight / 0.004) * 0.125
+        else if dRight < -0.004 then
+          InputRollRight := rollRate * Sqrt(Abs(dRight) / 0.004) * 0.125
+        else
+          InputRollRight := 0;
 
-        // Если приблизились — переходим к фазе прохода
+        if Abs(InputRollRight) < 0.05 then
+        begin
+          if dUp > 0.004 then
+            InputPitchDown := -pitchRate * Sqrt(dUp / 0.004) * 0.125
+          else if dUp < -0.004 then
+            InputPitchDown := pitchRate * Sqrt(Abs(dUp) / 0.004) * 0.125
+          else
+            InputPitchDown := 0;
+        end
+        else
+          InputPitchDown := 0;
+
+        InputRollRight := Clamp(InputRollRight, -1.0, 1.0);
+        InputPitchDown := Clamp(InputPitchDown, -1.0, 1.0);
+
         if dist < AI_CLOSE_RANGE then
         begin
           FAttackPhase := apFlyBy;
-          // Выбираем случайное направление для прохода (вверх или вниз)
           if Random < 0.5 then FVerticalDir := 1.0 else FVerticalDir := -1.0;
-          // Цель для маневра: позиция цели + смещение вверх/вниз
           FFlyByTarget := Vector3Add(FTarget.Position, Vector3Scale(GetUp(), 50 * FVerticalDir));
         end;
       end;
 
     apFlyBy:
       begin
-        // 🔄 ПРОХОД (FLYBY)
-        // Летим к точке смещения, чтобы описать дугу вокруг цели и пролететь мимо
-        // Вращаемся к точке "над" или "под" целью
         RotateTowards(FFlyByTarget, TurnRate, DeltaTime);
+        FDesiredForward := 1.0;
 
-        FDesiredForward := 1.0; // Полный газ, не тормозим!
-        FDesiredRight := 0;
-        FDesiredUp := 0;
+        relPos := Vector3Subtract(FFlyByTarget, Position);
+        if Vector3LengthSqr(relPos) > 0.001 then
+          relPos := Vector3Normalize(relPos);
+        dRight := Vector3DotProduct(relPos, GetRight());
+        dUp := Vector3DotProduct(relPos, GetUp());
 
-        // Если цель оказалась сзади (мы пролетели мимо) — пора разворачиваться
-        if IsTargetBehind then
+        if dRight > 0.004 then
+          InputRollRight := -2.0 * Sqrt(dRight / 0.004) * 0.125
+        else if dRight < -0.004 then
+          InputRollRight := 2.0 * Sqrt(Abs(dRight) / 0.004) * 0.125
+        else
+          InputRollRight := 0;
+
+        if Abs(InputRollRight) < 0.05 then
         begin
+          if dUp > 0.004 then
+            InputPitchDown := -4.0 * Sqrt(dUp / 0.004) * 0.125
+          else if dUp < -0.004 then
+            InputPitchDown := 4.0 * Sqrt(Abs(dUp) / 0.004) * 0.125
+          else
+            InputPitchDown := 0;
+        end
+        else
+          InputPitchDown := 0;
+
+        if IsTargetBehind then
           FAttackPhase := apReturn;
-        end;
       end;
 
     apReturn:
       begin
-        // 🔙 ВОЗВРАТ (РАЗВОРОТ)
-        // Цель сзади, разворачиваемся к ней, чтобы зайти на новый круг
-        RotateTowards(predictedTargetPos, TurnRate, DeltaTime);
+        FDesiredForward := 0.8;
 
-        FDesiredForward := 1.0; // Полный газ даже при развороте!
-        FDesiredRight := 0;
-        FDesiredUp := 0;
+        rollRate := 2.0;
+        pitchRate := 4.0;
 
-        // Если мы снова смотрим на цель — начинаем атаку
-        if IsFacingTarget then
+        if dRight > 0.004 then
+          InputRollRight := -rollRate * Sqrt(dRight / 0.004) * 0.125
+        else if dRight < -0.004 then
+          InputRollRight := rollRate * Sqrt(Abs(dRight) / 0.004) * 0.125
+        else
+          InputRollRight := 0;
+
+        if Abs(InputRollRight) < 0.05 then
         begin
+          if dUp > 0.004 then
+            InputPitchDown := -pitchRate * Sqrt(dUp / 0.004) * 0.125
+          else if dUp < -0.004 then
+            InputPitchDown := pitchRate * Sqrt(Abs(dUp) / 0.004) * 0.125
+          else
+            InputPitchDown := 0;
+        end
+        else
+          InputPitchDown := 0;
+
+        if IsFacingTarget then
           FAttackPhase := apApproach;
-        end;
       end;
   end;
 
-  // === ДИСЦИПЛИНИРОВАННАЯ СТРЕЛЬБА ===
-  // Дополнительная проверка для стрельбы (внутри фазы Approach уже есть, но дублируем для надежности)
-  canShootNow := (not IsLaserOverheated) and
-                 IsAlignedToTarget(predictedTargetPos, FShootAlignmentThreshold) and
-                 (dist < 110) and (dist > 5) and
-                 ((GetTime() - FLastShotTime) > FAIShootDelay);
+  shootThreshold := FShootAlignmentThreshold * (0.5 + 0.5 * Min(distToLead / AI_SHOOT_RANGE, 1.0));
 
+  canShootNow := (not IsLaserOverheated) and
+                 IsAlignedToTarget(predictedTargetPos, shootThreshold) and
+                 (dist < AI_SHOOT_RANGE) and (dist > AI_MIN_SHOOT) and
+                 ((GetTime() - FLastShotTime) > FAIShootDelay);
   if canShootNow then
   begin
     Shoot;
     FLastShotTime := GetTime();
+  end;
+
+  AvoidObstacles;
+
+  InputForward := FDesiredForward;
+  InputRollRight := Clamp(InputRollRight + Sin(GetTime() * 2.0) * 0.05, -1.0, 1.0);
+end;
+
+procedure TAiShip.UpdateFlee(DeltaTime: Single);
+var
+  dist: Single;
+  fleeDir, fleeTarget: TVector3;
+  station: TSpaceActor;
+begin
+  dist := AI_FLEE_RANGE + 1;
+  if (FTarget <> nil) and (not FTarget.IsDead) then
+    dist := Vector3Distance(Position, FTarget.Position);
+
+  if dist > AI_FLEE_RANGE then
+  begin
+    FAiState := asPatrol;
+    FTarget := nil;
+    Exit;
+  end;
+
+  station := FindNearestStation;
+  if station <> nil then
+  begin
+    if Vector3Distance(Position, station.Position) < AI_CLOSE_RANGE then
+    begin
+      FAiState := asReturn;
+      Exit;
+    end;
+    RotateTowards(station.Position, TurnRate, DeltaTime);
+  end
+  else if (FTarget <> nil) and (not FTarget.IsDead) then
+  begin
+    fleeDir := Vector3Normalize(Vector3Subtract(Position, FTarget.Position));
+    fleeTarget := Vector3Add(Position, Vector3Scale(fleeDir, 200));
+    RotateTowards(fleeTarget, TurnRate, DeltaTime);
+  end;
+
+  FDesiredForward := 1.0;
+  FDesiredRight := Sin(GetTime() * 2.0) * 0.6;
+  FDesiredUp := Cos(GetTime() * 1.7) * 0.5;
+
+  if (ShieldHealth + HullHealth) > (SHIELD_MAX_HEALTH + HULL_MAX_HEALTH) * 0.5 then
+  begin
+    FAiState := asPatrol;
+    FTarget := nil;
   end;
 
   AvoidObstacles;
@@ -470,20 +717,9 @@ procedure TAiShip.UpdateReturn(DeltaTime: Single);
 var
   base: TSpaceActor;
   toBase: TVector3;
-  dist: Single; i: integer;
+  dist: Single;
 begin
-  base := nil;
-  if Engine <> nil then
-  begin
-    for i := 0 to Engine.Count - 1 do
-    begin
-      if Engine.Items[i] is TSpaceStation then
-      begin
-        base := Engine.Items[i];
-        Break;
-      end;
-    end;
-  end;
+  base := FindNearestStation;
   if base <> nil then
   begin
     toBase := Vector3Subtract(base.Position, Position);
@@ -506,14 +742,14 @@ begin
     end;
   end
   else
-  begin
     FDesiredForward := 0.5;
-  end;
+
   if ShieldHealth >= 80.0 then
   begin
     FAiState := asPatrol;
     if ShipType = Traider then FProvoked := False;
   end;
+
   FDesiredRight := 0; FDesiredUp := 0;
   AvoidObstacles;
   ApplyControls;
@@ -530,6 +766,7 @@ begin
   case FAiState of
     asPatrol:  UpdatePatrol(DeltaTime);
     asAttack:  UpdateAttack(DeltaTime);
+    asFlee:    UpdateFlee(DeltaTime);
     asReturn:  UpdateReturn(DeltaTime);
   end;
   inherited Update(DeltaTime);
@@ -548,6 +785,9 @@ begin
   else
     Aggressor := nil;
   if Aggressor = nil then Exit;
+
+  FAggressor := Aggressor;
+
   case ShipType of
     Traider:
       if Aggressor.ShipType <> Station then
@@ -567,6 +807,14 @@ begin
         FAttackTimer := 0;
       end;
     Police:
+      if Aggressor.ShipType <> Station then
+      begin
+        FTarget := Aggressor;
+        FAiState := asAttack;
+        FAttackPhase := apApproach;
+        FAttackTimer := 0;
+      end;
+    Enemy:
       if Aggressor.ShipType <> Station then
       begin
         FTarget := Aggressor;

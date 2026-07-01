@@ -100,7 +100,7 @@ type
     procedure UpdateShield(const DeltaTime: Single);
     procedure UpdateDeathEffect(const DeltaTime: Single);  // Обновление эффекта смерти
     procedure SpawnDeathExplosion;  // Спавн взрыва при смерти
-    function GetLaserHeatPercent: Single;
+
 
 
 
@@ -118,6 +118,7 @@ type
     procedure RepairShield(Amount: Single);
     procedure RepairHull(Amount: Single);
     procedure UpdateLaserHeat(const DeltaTime: Single);
+    function GetLaserHeatPercent: Single;
     // Методы для управления смертью
     procedure Kill; virtual;          // Уничтожить корабль с эффектом
     procedure Revive; virtual;        // Воскресить корабль
@@ -384,7 +385,7 @@ end;
 procedure TSpaceShip.UpdateDeathEffect(const DeltaTime: Single);
 var
   DeathProgress: Single;
-  Model: PR3D_Model;
+
   EmissionIntensity: Single;
   PulseFactor: Single;
   i: Integer;
@@ -403,14 +404,7 @@ begin
     // Продолжаем движение по инерции
     inherited Update(DeltaTime);
 
-    // Получаем модель
-    Model := nil;
-    try
-      if Assigned(Engine) and Assigned(Engine.ModelManager) then
-        Model := Engine.ModelManager.GetModel(ModelRef);
-    except
-      Model := nil;
-    end;
+
 
     // Постепенно уменьшаем прозрачность (эффект исчезновения)
     Alpha := 1.0 - DeathProgress * 0.8;  // Не полностью прозрачный, чтобы был виден красный цвет
@@ -422,17 +416,17 @@ begin
     EmissionIntensity := 5.0 + (DeathProgress * 15.0) + (PulseFactor * 8.0);
 
     // Визуальные эффекты - все материалы становятся ярко-красными
-    if (Model <> nil) and (Model^.materialCount > 0) then
+    if (Model.materialCount > 0) then
     begin
       try
         // Делаем все материалы ярко-красными
-        for i := 0 to Model^.materialCount -1 do
+        for i := 0 to Model.materialCount -1 do
         begin
-          Model^.materials[i].emission.color := TrailColor;
-          Model^.materials[i].emission.energy := EmissionIntensity;
+          Model.materials[i].emission.color := TrailColor;
+          Model.materials[i].emission.energy := EmissionIntensity;
 
           // Также меняем альбедо на красный для большей яркости
-          Model^.materials[i].albedo.color := ColorLerp(
+          Model.materials[i].albedo.color := ColorLerp(
             ColorCreate(255, 255, 255, 255),
             TrailColor,
             DeathProgress
@@ -440,10 +434,10 @@ begin
         end;
 
         // Дополнительный эффект - если есть двигатель, делаем его еще ярче
-        if (FEngineIndex >= 0) and (FEngineIndex < Model^.materialCount) then
+        if (FEngineIndex >= 0) and (FEngineIndex < Model.materialCount) then
         begin
-          Model^.materials[FEngineIndex].emission.energy := EmissionIntensity * 2.0;
-          Model^.materials[FEngineIndex].emission.color := TrailColor;
+          Model.materials[FEngineIndex].emission.energy := EmissionIntensity * 2.0;
+          Model.materials[FEngineIndex].emission.color := TrailColor;
         end;
       except
         // Игнорируем ошибки при работе с материалами
@@ -603,7 +597,7 @@ end;
 constructor TSpaceShip.Create(const AParent: TSpaceEngine; ShipClass_: TShipClass);
 var
   i: integer;
-  Model: PR3D_Model;
+
 begin
   inherited Create(AParent);
 
@@ -630,15 +624,15 @@ begin
   case ShipClass_ of
     scCobraMk3:
     begin
-      SetModelCopyByName('data/models/ships/cobra_mk3.glb');
-      CapsuleHeight := 0.3;
-      CapsuleRadius := 0.3;
+      LoadModelFromFile('data/models/ships/cobra_mk3.glb','');
+      CapsuleHeight := 3.3;
+      CapsuleRadius := 3.3;
       FEngineIndex := 2;
     end;
 
     scAspMk2:
     begin
-      SetModelCopyByName('data/models/ships/asp_mk2.glb');
+      LoadModelFromFile('data/models/ships/asp_mk2.glb','');
       CapsuleHeight := 0.3;
       CapsuleRadius := 0.2;
       FEngineIndex := 2;
@@ -646,7 +640,7 @@ begin
 
     scFerdelance:
     begin
-      SetModelCopyByName('data/models/ships/ferdelance.glb');
+      LoadModelFromFile('data/models/ships/ferdelance.glb','');
       CapsuleHeight := 0.6;
       CapsuleRadius := 0.2;
       FEngineIndex := 0;
@@ -654,7 +648,7 @@ begin
 
     scKrait:
     begin
-      SetModelCopyByName('data/models/ships/krait.glb');
+      LoadModelFromFile('data/models/ships/krait.glb','');
       CapsuleHeight := 1.6;
       CapsuleRadius := 0.6;
       FEngineIndex := 0;
@@ -662,7 +656,7 @@ begin
 
     scPython:
     begin
-      SetModelCopyByName('data/models/ships/python.glb');
+      LoadModelFromFile('data/models/ships/python.glb','');
       CapsuleHeight := 0.8;
       CapsuleRadius := 0.3;
       FEngineIndex := 1;
@@ -670,7 +664,7 @@ begin
 
     scViper:
     begin
-      SetModelCopyByName('data/models/ships/viper.glb');
+      LoadModelFromFile('data/models/ships/viper.glb','');
       CapsuleHeight := 0.2;
       CapsuleRadius := 0.2;
       FEngineIndex := 1;
@@ -678,7 +672,7 @@ begin
 
     scMissle:
     begin
-      SetModelCopyByName('data/models/ships/missle.glb');
+      LoadModelFromFile('data/models/ships/missle.glb','');
       CapsuleHeight := 0.2;
       CapsuleRadius := 0.2;
       FEngineIndex := 0;
@@ -705,17 +699,16 @@ begin
 
 
   // Настройка материалов модели после загрузки
-  Model := nil;
-  try
-    if Assigned(Engine) and Assigned(Engine.ModelManager) then
-      Model := Engine.ModelManager.GetModel(ModelRef);
 
-    if (Model <> nil) and (Model^.materialCount > 0) and (FEngineIndex >= 0) and
-       (FEngineIndex < Model^.materialCount) then
+  try
+
+
+    if (Model.materialCount > 0) and (FEngineIndex >= 0) and
+       (FEngineIndex < Model.materialCount) then
     begin
       // Настройка материалов двигателя
-      Model^.materials[FEngineIndex].emission.color := TrailColor;
-      Model^.materials[FEngineIndex].emission.energy := 0;
+      Model.materials[FEngineIndex].emission.color := TrailColor;
+      Model.materials[FEngineIndex].emission.energy := 0;
 
       // Настройка ORM параметров для всех материалов
       {
@@ -873,12 +866,16 @@ end;
 
 function TSpaceShip.IsLaserOverheated: Boolean;
 begin
-  Result := FLaserHeat >= LASER_MAX_HEAT;
+  if FLaserHeat >= LASER_MAX_HEAT then
+    FIsOverheated := True
+  else if FLaserHeat < LASER_MAX_HEAT * 0.3 then
+    FIsOverheated := False;
+  Result := FIsOverheated;
 end;
 
 procedure TSpaceShip.Update(const DeltaTime: Single);
 var i: integer;
-    Model: PR3D_Model;
+
 begin
   // Обновляем эффект взрыва если он существует
   if FExplosionEffect <> nil then
@@ -906,16 +903,11 @@ begin
   // Обычное обновление для живых кораблей
   inherited Update(DeltaTime);
 
-  if Assigned(Engine.ModelManager) then
-    Model := Engine.ModelManager.GetModel(ModelRef)
-  else
-    Model := nil;
-
   // Визуальные эффекты двигателя
-  if (Model^.materialCount > 0) and (FEngineIndex >= 0) then
+  if (Model.materialCount > 0) and (FEngineIndex >= 0) then
   begin
-    Model^.materials[FEngineIndex].emission.color := TrailColor;
-    Model^.materials[FEngineIndex].emission.energy := Clamp(Abs(Self.GetSpeed)/MaxSpeed * FEnergyTrail, 0.1, FEnergyTrail);
+    Model.materials[FEngineIndex].emission.color := TrailColor;
+    Model.materials[FEngineIndex].emission.energy := Clamp(Abs(Self.GetSpeed)/MaxSpeed * FEnergyTrail, 0.1, FEnergyTrail);
    {
     Model^.materials[FEngineIndex].orm.occlusion := 1.0;
     Model^.materials[FEngineIndex].orm.roughness := 0.25;
@@ -969,18 +961,21 @@ end;
 function TPlayerShip.GetEnableLight: Boolean;
 begin
   Result := False;
-  if R3D_IsLightExist(FSearchlight) then
+  if R3D_IsLightValid(FSearchlight) then
   begin
-    FEnableLight := R3D_IsLightActive(FSearchlight);
+    FEnableLight := R3D_IsLightEnabled(FSearchlight);
     Result := FEnableLight;
   end;
 end;
 
 procedure TPlayerShip.SetEnableLight(AValue: Boolean);
 begin
-  if R3D_IsLightExist(FSearchlight) then
+  if R3D_IsLightValid(FSearchlight) then
   begin
-    R3D_SetLightActive(FSearchlight, AValue);
+    if AValue then
+      R3D_EnableLight(FSearchlight)
+    else
+      R3D_DisableLight(FSearchlight);
     FEnableLight := AValue;
   end;
 end;
@@ -1002,7 +997,7 @@ end;
 
 destructor TPlayerShip.Destroy;
 begin
-  if R3D_IsLightExist(FSearchlight) then
+  if R3D_IsLightValid(FSearchlight) then
     R3D_DestroyLight(FSearchlight);
   inherited Destroy;
 end;
@@ -1056,12 +1051,10 @@ begin
   if FSearchlight = 0 then
   begin
     FSearchlight := R3D_CreateLight(R3D_LIGHT_SPOT);
-    R3D_SetLightActive(FSearchlight, False);
+    R3D_DisableLight(FSearchlight);  // вместо R3D_SetLightActive(..., False)
     R3D_SetLightColor(FSearchlight, WHITE);
     R3D_SetLightRange(FSearchlight, 20.0);
-    R3D_SetLightInnerCutOff(FSearchlight, 20.0);
-    R3D_SetLightOuterCutOff(FSearchlight, 40.0);
-
+    R3D_SetLightAngle(FSearchlight, 20.0, 40.0);  // объединенная функция для обоих углов
   end;
 end;
 

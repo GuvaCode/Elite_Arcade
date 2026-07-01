@@ -38,17 +38,18 @@ begin
   inherited Create(TheOwner);
 
   InitWindow(GetScreenWidth, GetScreenHeight, AppTitle); // for window settings, look at example - window flags
-  R3D_Init(GetScreenWidth,GetScreenHeight );
+  R3D_Init(GetScreenWidth,GetScreenHeight);
+
 //  R3D_SetAntiAliasing(R3D_ANTI_ALIASING_FXAA);
   //SetTargetFPS(60); // Set our game to run at 60 frames-per-second
-  SetWindowState({FLAG_MSAA_4X_HINT or }FLAG_FULLSCREEN_MODE {or FLAG_VSYNC_HINT});
+  SetWindowState({FLAG_MSAA_4X_HINT or }FLAG_FULLSCREEN_MODE or FLAG_VSYNC_HINT);
 
 
   // Post-processing setup
    R3D_ENVIRONMENT_SET('bloom.mode', R3D_BLOOM_MIX);
-   R3D_ENVIRONMENT_SET('bloom.intensity', 0.2);
+   R3D_ENVIRONMENT_SET('bloom.intensity', 0.1);
 
- R3D_ENVIRONMENT_SET('ssgi.intensity', 1.0);
+  R3D_ENVIRONMENT_SET('ssgi.intensity', 1.0);
    R3D_ENVIRONMENT_SET('ssao.enabled', false);
 
    // Background and ambient

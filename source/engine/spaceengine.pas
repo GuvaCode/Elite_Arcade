@@ -6,17 +6,51 @@ interface
 
 uses
   raylib, raymath, rlgl, Math, DigestMath,
-  Classes, SysUtils, r3d, Dust, Enhanced, ModelManager;
+  Classes, SysUtils, r3d, Dust, Enhanced;
 
-var
-  GlobalModelManager: TModelManager; // Глобальный менеджер моделей
+
 
 type
-  TColliderType = (ctSphere, ctCapsule, ctMesh);   // Типы коллайдеров для столкновений
-  TActorType = (Unknow, Asteroid, Boulder, Police, Station, Neutral, Traider, Pirate, Missle, Beacon, Container, Enemy, Wanted, Planet);  // Типы космических объектов/кораблей
+  TColliderType = (ctSphere, ctCapsule, ctMesh);
+  TActorType = (Unknow, Asteroid, Boulder, Police, Station, Neutral, Traider, Pirate, Missle, Beacon, Container, Enemy, Wanted, Planet);
   TCapsuleVector = (cvForward, cvUp);
-  // Затычка классов для взаимных ссылок
+  TCollisionGroup = 0..31;
+  TCollisionGroups = set of TCollisionGroup;
   TSpaceActor = class;
+
+  // Contact pair — два столкнувшихся актора
+  TContactPair = record
+    ActorA: TSpaceActor;
+    ActorB: TSpaceActor;
+    Normal: TVector3;
+    Depth: Single;
+    Active: Boolean;
+  end;
+
+  PContactPair = ^TContactPair;
+
+  // ContactManager — отслеживает активные контакты, вызывает callbacks
+  TContactManager = class
+  private
+    FContacts: array of TContactPair;
+    FCount: Integer;
+    function FindContact(A, B: TSpaceActor): Integer;
+  public
+    constructor Create;
+    destructor Destroy; override;
+    // Добавить/обновить контакт
+    procedure AddContact(A, B: TSpaceActor; const ANormal: TVector3; ADepth: Single);
+    // Удалить контакт
+    procedure RemoveContact(A, B: TSpaceActor);
+    // Удалить все контакты актора (при уничтожении)
+    procedure RemoveAllContactsOf(Actor: TSpaceActor);
+    // Вызвать UpdateStay для всех активных контактов
+    procedure UpdateStay;
+    // Очистить неактивные
+    procedure Cleanup;
+    property Count: Integer read FCount;
+    function GetContact(Index: Integer): PContactPair;
+  end;
 
   { TSpaceCrosshair }
   // Класс для отображения прицела в 3D пространстве
@@ -75,10 +109,11 @@ type
   private
     FActorList: TList;          // Список активных акторов
     FDeadActorList: TList;      // Список уничтоженных акторов
-    FModelManager: TModelManager;
+
     FMouseForFly: Boolean;      // Флаг управления мышью
     FMouseXInversion: Boolean;
     FSpaceDust: TSpaceDust;     // Эффект космической пыли
+    FContactManager: TContactManager;  // Менеджер контактов
     // Получение количества акторов
     function GetCount: Integer;
     // Получение актора по индексу
@@ -109,7 +144,7 @@ type
     property MouseXInversion: Boolean read FMouseXInversion write FMouseXInversion;
     property Items[const Index: Integer]: TSpaceActor read GetModelActor; default;
     property Count: Integer read GetCount;
-    property ModelManager: TModelManager read FModelManager;
+
   end;
 
   { TSpaceActor }
@@ -124,17 +159,20 @@ type
      FActorIndex: Integer;        // Индекс актора
      FAlignToHorizon: Boolean;    // Флаг выравнивания к горизонту
      FColliderType: TColliderType;// Тип коллайдера
-     FDoCollision: Boolean;       // Флаг обработки столкновений
-     FEnhancedCollider: TEnhancedCollider;
-     FEnhancedModel: TModel;
-     FIsStatic: Boolean;          // Флаг статичности (неподвижный объект)
-     FIsTrigger: Boolean;         // Флаг триггера (объект не создает физической реакции)
-     FLastCollisionTime: Single;  // Время последнего столкновения
+      FDoCollision: Boolean;       // Флаг обработки столкновений
+      FEnhancedCollider: TEnhancedCollider;
+      FEnhancedModel: TModel;
+      FIsStatic: Boolean;          // Флаг статичности (неподвижный объект)
+      FIsTrigger: Boolean;         // Флаг триггера (объект не создает физической реакции)
+      FCollisionGroups: TCollisionGroups;    // Группы актора
+      FCollideWithGroups: TCollisionGroups;  // С какими группами коллизится
+      FLastCollisionTime: Single;  // Время последнего столкновения
+      FParentActor: TSpaceActor;   // Родитель (лазер не коллизится с родителем)
      FEngine: TSpaceEngine;       // Ссылка на движок
      FMaxSpeed: Single;           // Максимальная скорость
      FModel: TR3D_Model;
-     FModelRef: TModelRef;     // вместо FModel
-     FModelPath: string;  // Храним путь к модели
+
+     //FModelPath: string;  // Храним путь к модели
      FModelTransform: TMatrix;    // Матрица трансформации модели
 
      FProjection: TVector4;       // Проекционные параметры
@@ -160,7 +198,7 @@ type
      FRay: TRay;                  // Луч для проверки пересечений
 
      // Установка 3D модели с автоматическим созданием коллайдера
-     function GetModelPath: string;
+
      function GetRayIntersection: Integer;
 
      // Установка позиции с обновлением коллайдера
@@ -171,7 +209,7 @@ type
     // procedure UpdateCollider;
      // Простая проверка коллизии для триггеров
      function CheckCollisionSimple(const Other: TSpaceActor): Boolean;
-     function GetWorldAABB: TBoundingBox;
+
    public
      FSmoothForward: Single;
      FSmoothLeft: Single;
@@ -196,8 +234,12 @@ type
      procedure Collision; overload; virtual;
      // Помечает актор как уничтоженный
      procedure Dead; virtual;
-     // Событие при столкновении (может быть переопределено)
-     procedure OnCollision(const Actor: TSpaceActor); virtual;
+      // Событие при столкновении (может быть переопределено)
+      procedure OnCollision(const Actor: TSpaceActor); virtual;
+      // Callback'и как в Kraft
+      procedure OnCollisionBegin(const Actor: TSpaceActor); virtual;
+      procedure OnCollisionEnd(const Actor: TSpaceActor); virtual;
+      procedure OnCollisionStay(const Actor: TSpaceActor); virtual;
      // Обновление состояния актора
      procedure Update(const DeltaTime: Single); virtual;
      // Отрисовка актора
@@ -242,21 +284,12 @@ type
      procedure RotationToVector(target: TVector3; z_axis: boolean = false; deflection: Single = 0.05);
      procedure RotateTowards(target: TVector3; maxDegreesPerSecond: Single; deltaTime: Single);
 
-     procedure SetModelByName(const ModelPath: string; Flags: R3D_ImportFlags = 0); // manager
-     procedure SetModelWithEnhancedByName(const ModelPath: string; const EnhancedModelPath: string = ''; Flags: R3D_ImportFlags = 0); // manager
-     // Загрузить новую независимую копию модели из файла (без кэширования)
+     procedure LoadModelFromFile(Model, EnhancedModel: String);
 
-     procedure SetModelCopyByName(const ModelPath: string;
-         Flags: R3D_ImportFlags = 0);
-
-     procedure SetModelCopyFromMemory(const Data: Pointer;
-         Size: Cardinal; const Hint: string; Flags: R3D_ImportFlags = 0);
-     // property ActorModel: TR3D_Model read FModel write SetModel;
-
-     property ModelRef: TModelRef read FModelRef; // для доступа
-
-     property EnhancedModel: TModel read FEnhancedModel;// write FEnhancedModel;
+  //   property EnhancedModel: TModel read FEnhancedModel;// write FEnhancedModel;
      property EnhancedCollider: TEnhancedCollider read FEnhancedCollider write FEnhancedCollider;
+
+     property Model: Tr3d_Model read Fmodel write Fmodel;
 
      property Engine: TSpaceEngine read FEngine write FEngine;
      property Position: TVector3 read FPosition write SetPosition;
@@ -287,12 +320,15 @@ type
      property CapsuleHeight: Single read FCapsuleHeight write FCapsuleHeight;
      property CapsuleRadius: Single read FCapsuleRadius write FCapsuleRadius;
      property ShipType: TActorType read FActorType write FActorType;
-     property IsStatic: Boolean read FIsStatic write FIsStatic default False;
-     property IsTrigger: Boolean read FIsTrigger write FIsTrigger default False;
-     property ModelPath: string read GetModelPath;// write SetModelByName;
-     property CapsuleVector: TCapsuleVector read FCapsuleVector write FCapsuleVector;
-     property RayIntersection: Integer read GetRayIntersection;
-   end;
+      property IsStatic: Boolean read FIsStatic write FIsStatic default False;
+      property IsTrigger: Boolean read FIsTrigger write FIsTrigger default False;
+      property CollisionGroups: TCollisionGroups read FCollisionGroups write FCollisionGroups;
+      property CollideWithGroups: TCollisionGroups read FCollideWithGroups write FCollideWithGroups;
+
+      property CapsuleVector: TCapsuleVector read FCapsuleVector write FCapsuleVector;
+      property RayIntersection: Integer read GetRayIntersection;
+      property ParentActor: TSpaceActor read FParentActor write FParentActor;
+    end;
 
 implementation
  uses uSpaceShip;
@@ -474,11 +510,11 @@ end;
 constructor TSpaceEngine.Create;
 begin
   // Создаем менеджер моделей
-  FModelManager := TModelManager.Create;
-  GlobalModelManager := FModelManager;
+
   FActorList := TList.Create;
   FDeadActorList := TList.Create;
-  FSpaceDust := TSpaceDust.Create(50, 500); // Космическая пыль
+  FSpaceDust := TSpaceDust.Create(50, 500);
+  FContactManager := TContactManager.Create;
   CrosshairNear := TSpaceCrosshair.Create(nil); // Ближний прицел
   CrosshairFar := TSpaceCrosshair.Create(nil);  // Дальний прицел
   FMouseForFly := False; // Управление мышью по умолчанию выключено
@@ -496,12 +532,11 @@ begin
   // Очищаем список уничтоженных акторов
   ClearDeadActor;
   // Освобождаем списки
+  FContactManager.Free;
   FActorList.Free;
   FDeadActorList.Free;
 
-  // Освобождаем менеджер моделей
-  FModelManager.Free;
-  GlobalModelManager := nil;
+
 
   // Закрываем R3D
   //R3D_Close;
@@ -734,7 +769,9 @@ var
   distSq, minDistSq: Single;
   radius1, radius2: Single;
 begin
-  // Шаг 1: Собираем потенциальные пары через пространственное хэширование
+  // Обновляем Stay-контакты
+  FContactManager.UpdateStay;
+
   for i := 0 to FActorList.Count - 2 do
   begin
     actor1 := TSpaceActor(FActorList[i]);
@@ -747,15 +784,29 @@ begin
       actor2 := TSpaceActor(FActorList[j]);
       if actor2.IsDead or not actor2.DoCollision then Continue;
 
+      // Проверка групп коллизий
+      if (actor1.FCollisionGroups * actor2.FCollideWithGroups = []) and
+         (actor2.FCollisionGroups * actor1.FCollideWithGroups = []) then
+        Continue;
+
+      // Лазер не коллизится со своим родителем
+      if (actor1.FParentActor = actor2) or (actor2.FParentActor = actor1) then
+        Continue;
+
       radius2 := actor2.GetBroadRadius;
       minDistSq := Sqr(radius1 + radius2);
       distSq := Vector3DistanceSqr(actor1.Position, actor2.Position);
 
-      // Только если потенциально могут столкнуться
       if distSq <= minDistSq then
+      begin
         actor1.Collision(actor2);
+        FContactManager.AddContact(actor1, actor2, Vector3Zero(), 0);
+      end;
     end;
   end;
+
+  // Удаляем неактивные контакты
+  FContactManager.Cleanup;
 end;
 {
  procedure TSpaceEngine.Collision;
@@ -1035,15 +1086,9 @@ begin
   end;
 
   // Обновляем AABB для быстрых проверок
-  FAABB := GetWorldAABB;
+ // FAABB := GetWorldAABB;
 end;
 
-
-
-function TSpaceActor.GetModelPath: string;
-begin
-    Result := FModelPath;
-end;
 
 function TSpaceActor.GetRayIntersection: Integer;
 var
@@ -1153,55 +1198,7 @@ begin
   end;
 end;
 
-function TSpaceActor.GetWorldAABB: TBoundingBox;
-var
-  Model: PR3D_Model;
-  corners: array[0..7] of TVector3;
-  i: Integer;
-  minVec, maxVec: TVector3;
-begin
-  if Assigned(GlobalModelManager) then
-    Model := GlobalModelManager.GetModel(FModelRef)
-  else
-    Model := nil;
 
-  if (Model = nil) or (Model^.meshCount = 0) then
-  begin
-    Result.min := Vector3Zero();
-    Result.max := Vector3Zero();
-    Exit;
-  end;
-
-  // Получаем 8 углов локального AABB модели
-  corners[0] := Vector3Create(Model^.aabb.min.x, Model^.aabb.min.y, Model^.aabb.min.z);
-  corners[1] := Vector3Create(Model^.aabb.max.x, Model^.aabb.min.y, Model^.aabb.min.z);
-  corners[2] := Vector3Create(Model^.aabb.min.x, Model^.aabb.max.y, Model^.aabb.min.z);
-  corners[3] := Vector3Create(Model^.aabb.max.x, Model^.aabb.max.y, Model^.aabb.min.z);
-  corners[4] := Vector3Create(Model^.aabb.min.x, Model^.aabb.min.y, Model^.aabb.max.z);
-  corners[5] := Vector3Create(Model^.aabb.max.x, Model^.aabb.min.y, Model^.aabb.max.z);
-  corners[6] := Vector3Create(Model^.aabb.min.x, Model^.aabb.max.y, Model^.aabb.max.z);
-  corners[7] := Vector3Create(Model^.aabb.max.x, Model^.aabb.max.y, Model^.aabb.max.z);
-
-  // Трансформируем каждый угол с помощью матрицы трансформации
-  minVec := Vector3Create( Infinity,  Infinity,  Infinity);
-  maxVec := Vector3Create(-Infinity, -Infinity, -Infinity);
-
-  for i := 0 to 7 do
-  begin
-    corners[i] := Vector3Transform(corners[i], FModelTransform);
-
-    minVec.x := fMinf(minVec.x, corners[i].x);
-    minVec.y := fMinf(minVec.y, corners[i].y);
-    minVec.z := fMinf(minVec.z, corners[i].z);
-
-    maxVec.x := fMaxf(maxVec.x, corners[i].x);
-    maxVec.y := fMaxf(maxVec.y, corners[i].y);
-    maxVec.z := fMaxf(maxVec.z, corners[i].z);
-  end;
-
-  Result.min := minVec;
-  Result.max := maxVec;
-end;
 
 // Создание актора с привязкой к движку
 constructor TSpaceActor.Create(const AParent: TSpaceEngine);
@@ -1229,10 +1226,12 @@ begin
   FColliderType := ctSphere;
   FIsStatic := False;
   FIsTrigger := False;
+  FCollisionGroups := [0];
+  FCollideWithGroups := [0];
 
   // R3D_SetDefaultMaterial(FCustomModelMaterial);
     // Инициализация дескриптора модели
-  FModelRef.Handle := -1;
+
   // Инициализация параметров капсулы
   FCapsuleHeight := 0.0;       // Высота по умолчанию
   FCapsuleRadius := 0.0;       // Радиус по умолчанию
@@ -1257,8 +1256,8 @@ begin
   Engine.FDeadActorList.Remove(Self);
 
   // Освобождаем модель через менеджер
-  if (FModelRef.Handle >= 0) and Assigned(GlobalModelManager) then
-    GlobalModelManager.ReleaseModel(FModelRef);
+  //if (FModelRef.Handle >= 0) and Assigned(GlobalModelManager) then
+  //  GlobalModelManager.ReleaseModel(FModelRef);
 
   inherited Destroy;
 end;
@@ -1281,9 +1280,9 @@ var
   impactForce: Single;
   deltaTime: Single;
 const
-  Elasticity = 0.1;
+  Elasticity = 0.01;
   MinImpactForce = 0.05;
-  PenetrationCorrectionFactor = 0.8;
+  PenetrationCorrectionFactor = 0.5;
 begin
   // Обновляем коллайдеры
   UpdateCollider;
@@ -1326,8 +1325,7 @@ begin
       begin
         // Корректируем позицию и скорость другого объекта
         Other.FPosition := Vector3Add(Other.FPosition, correctedMovement);
-        Other.FVelocity := Vector3Scale(correctedMovement, 0.2 / deltaTime);
-       // Other.FPosition := Vector3Transform(Vector3Zero, Other.FModelTransform);
+        Other.FVelocity := Vector3Scale(correctedMovement, 0.9 / deltaTime);
         Other.UpdateCollider;
 
         // Вычисляем нормаль коллизии для событий
@@ -1365,8 +1363,7 @@ begin
       begin
         // Корректируем позицию и скорость
         Self.FPosition := Vector3Add(Self.FPosition, correctedMovement);
-        Self.FVelocity := Vector3Scale(correctedMovement, 0.2 / deltaTime);
-       // Self.FPosition := Vector3Transform(Vector3Zero, Self.FModelTransform);
+        Self.FVelocity := Vector3Scale(correctedMovement, 0.9 / deltaTime);
         Self.UpdateCollider;
 
         // Вычисляем нормаль коллизии
@@ -1764,7 +1761,7 @@ begin
   // ========== 12. ОБНОВЛЕНИЕ КОЛЛАЙДЕРА ==========
   UpdateCollider;
 
-  FAABB := GetWorldAABB;
+ // FAABB := GetWorldAABB;
 
   // ========== 13. ОТЛАДОЧНАЯ ИНФОРМАЦИЯ (Код говно так что наврядли поможет) ==========
   {$IFDEF DEBUG}
@@ -1971,18 +1968,14 @@ end;
 }
 // Отрисовка актора
 procedure TSpaceActor.Render;
-var
-  Model: PR3D_Model;
+
 begin
   if not FVisible then Exit;
 
-  if Assigned(GlobalModelManager) then
-    Model := GlobalModelManager.GetModel(FModelRef)
-  else
-    Model := nil;
 
-  if (Model <> nil) and (Model^.meshCount > 0) then
-    R3D_DrawModelPro(Model^, FModelTransform);
+
+  if (FModel.meshCount > 0) then
+    R3D_DrawModelPro(FModel, FModelTransform);
 
 
 
@@ -2190,117 +2183,168 @@ begin
   FRotation := QuaternionNormalize(FRotation);
 end;
 
-
-
-procedure TSpaceActor.SetModelByName(const ModelPath: string; Flags: R3D_ImportFlags = 0);
+procedure TSpaceActor.LoadModelFromFile(Model, EnhancedModel: String);
 begin
-  FModelPath := ModelPath;  //
+  if FileExists(Model) then FModel := r3d_loadModel(PAnsiChar(Model));
 
-  if Assigned(GlobalModelManager) then
+  if FileExists(EnhancedModel) then
   begin
-    if FModelRef.Handle >= 0 then
-      GlobalModelManager.ReleaseModel(FModelRef);
+    self.FEnhancedModel := LoadModel(PAnsiChar(EnhancedModel));
+    self.EnhancedCollider := CreateEnhancedColliderFromModel(FEnhancedModel);
 
-    FModelRef := GlobalModelManager.AcquireModel(ModelPath, Flags);
-
-    if FModelRef.Handle < 0 then
-      TraceLog(LOG_ERROR, PChar('Failed to load model: ' + ModelPath))
-    else
-      UpdateCollider;
   end;
 end;
 
-procedure TSpaceActor.SetModelWithEnhancedByName(const ModelPath: string;
-  const EnhancedModelPath: string; Flags: R3D_ImportFlags);
+
+
+
+
+
+
+
+
+
+
+
+
+
+// ========== TContactManager ==========
+constructor TContactManager.Create;
 begin
-  FModelPath := ModelPath;  //
+  FCount := 0;
+  SetLength(FContacts, 0);
+end;
 
-  if Assigned(GlobalModelManager) then
+destructor TContactManager.Destroy;
+begin
+  SetLength(FContacts, 0);
+  inherited;
+end;
+
+function TContactManager.FindContact(A, B: TSpaceActor): Integer;
+var
+  i: Integer;
+begin
+  for i := 0 to FCount - 1 do
   begin
-    if FModelRef.Handle >= 0 then
-      GlobalModelManager.ReleaseModel(FModelRef);
+    if (FContacts[i].Active) and
+       ((FContacts[i].ActorA = A) and (FContacts[i].ActorB = B) or
+        (FContacts[i].ActorA = B) and (FContacts[i].ActorB = A)) then
+    begin
+      Result := i;
+      Exit;
+    end;
+  end;
+  Result := -1;
+end;
 
-    FModelRef := GlobalModelManager.AcquireModelWithEnhanced(ModelPath, EnhancedModelPath, Flags);
-
-   if Assigned(GlobalModelManager) then
-    FEnhancedModel := GlobalModelManager.GetEnhancedModel(FModelRef)^
+procedure TContactManager.AddContact(A, B: TSpaceActor; const ANormal: TVector3; ADepth: Single);
+var
+  idx: Integer;
+begin
+  idx := FindContact(A, B);
+  if idx >= 0 then
+  begin
+    FContacts[idx].Normal := ANormal;
+    FContacts[idx].Depth := ADepth;
+    FContacts[idx].Active := True;
+  end
   else
-    FEnhancedModel := Default(TModel);
-
-    //EnhancedModel :=
-   // FModel := Model;
-
-    if FModelRef.Handle < 0 then
-      TraceLog(LOG_ERROR, PChar('Failed to load model: ' + ModelPath))
-    else
-      UpdateCollider;
+  begin
+    if FCount >= Length(FContacts) then
+      SetLength(FContacts, FCount + 16);
+    FContacts[FCount].ActorA := A;
+    FContacts[FCount].ActorB := B;
+    FContacts[FCount].Normal := ANormal;
+    FContacts[FCount].Depth := ADepth;
+    FContacts[FCount].Active := True;
+    Inc(FCount);
   end;
 end;
 
-procedure TSpaceActor.SetModelCopyByName(const ModelPath: string;
-  Flags: R3D_ImportFlags = 0);
+procedure TContactManager.RemoveContact(A, B: TSpaceActor);
 var
-  Model: PR3D_Model;
+  idx: Integer;
 begin
-  FModelPath := ModelPath;
-
-  if Assigned(GlobalModelManager) then
-  begin
-    // Освобождаем предыдущую модель
-    if FModelRef.Handle >= 0 then
-      GlobalModelManager.ReleaseModel(FModelRef);
-
-    // Загружаем новую независимую копию
-    FModelRef := GlobalModelManager.LoadModelCopy(ModelPath, Flags);
-
-    if FModelRef.Handle < 0 then
-      TraceLog(LOG_ERROR, PChar('Failed to load model copy: ' + ModelPath))
-    else
-      UpdateCollider;
-  end;
-
-  // Получаем указатель на загруженную модель
-  if Assigned(GlobalModelManager) and (FModelRef.Handle >= 0) then
-  begin
-    Model := GlobalModelManager.GetModel(FModelRef);
-    //if Model <> nil then
-    //  FModel := Model^;
-  end;
+  idx := FindContact(A, B);
+  if idx >= 0 then
+    FContacts[idx].Active := False;
 end;
 
-procedure TSpaceActor.SetModelCopyFromMemory(const Data: Pointer;
-  Size: Cardinal; const Hint: string; Flags: R3D_ImportFlags = 0);
+procedure TContactManager.RemoveAllContactsOf(Actor: TSpaceActor);
 var
-  Model: PR3D_Model;
+  i: Integer;
 begin
-  FModelPath := 'memory:' + Hint;
+  for i := 0 to FCount - 1 do
+    if (FContacts[i].ActorA = Actor) or (FContacts[i].ActorB = Actor) then
+      FContacts[i].Active := False;
+end;
 
-  if Assigned(GlobalModelManager) then
+procedure TContactManager.UpdateStay;
+var
+  i: Integer;
+begin
+  for i := FCount - 1 downto 0 do
   begin
-    // Освобождаем предыдущую модель
-    if FModelRef.Handle >= 0 then
-      GlobalModelManager.ReleaseModel(FModelRef);
-
-    // Загружаем новую независимую копию из памяти
-    FModelRef := GlobalModelManager.LoadModelCopyFromMemory(Data, Size, Hint, Flags);
-
-    if FModelRef.Handle < 0 then
-      TraceLog(LOG_ERROR, PChar('Failed to load model copy from memory: ' + Hint))
-    else
-      UpdateCollider;
-  end;
-
-  // Получаем указатель на загруженную модель
-  if Assigned(GlobalModelManager) and (FModelRef.Handle >= 0) then
-  begin
-    Model := GlobalModelManager.GetModel(FModelRef);
-    if Model <> nil then
-      FModel := Model^;
+    if FContacts[i].Active then
+    begin
+      if (FContacts[i].ActorA = nil) or FContacts[i].ActorA.IsDead or
+         (FContacts[i].ActorB = nil) or FContacts[i].ActorB.IsDead then
+      begin
+        FContacts[i].Active := False;
+        Continue;
+      end;
+      FContacts[i].ActorA.OnCollisionStay(FContacts[i].ActorB);
+      FContacts[i].ActorB.OnCollisionStay(FContacts[i].ActorA);
+    end;
   end;
 end;
 
+procedure TContactManager.Cleanup;
+var
+  i, j: Integer;
+  wasActive: Boolean;
+begin
+  for i := FCount - 1 downto 0 do
+  begin
+    if not FContacts[i].Active then
+    begin
+      // Контакт завершился — вызываем OnCollisionEnd
+      wasActive := True;
+      if wasActive then
+      begin
+        if (FContacts[i].ActorA <> nil) and not FContacts[i].ActorA.IsDead then
+          FContacts[i].ActorA.OnCollisionEnd(FContacts[i].ActorB);
+        if (FContacts[i].ActorB <> nil) and not FContacts[i].ActorB.IsDead then
+          FContacts[i].ActorB.OnCollisionEnd(FContacts[i].ActorA);
+      end;
+      // Удаляем из массива
+      for j := i to FCount - 2 do
+        FContacts[j] := FContacts[j + 1];
+      Dec(FCount);
+    end;
+  end;
+end;
 
+function TContactManager.GetContact(Index: Integer): PContactPair;
+begin
+  if (Index >= 0) and (Index < FCount) then
+    Result := @FContacts[Index]
+  else
+    Result := nil;
+end;
 
+// ========== TSpaceActor callbacks ==========
+procedure TSpaceActor.OnCollisionBegin(const Actor: TSpaceActor);
+begin
+end;
 
+procedure TSpaceActor.OnCollisionEnd(const Actor: TSpaceActor);
+begin
+end;
+
+procedure TSpaceActor.OnCollisionStay(const Actor: TSpaceActor);
+begin
+end;
 
 end.
