@@ -807,13 +807,13 @@ begin
     FCriticalSection.Leave;
   end;
 
-  WriteLn('=== Статистика менеджера звуков ===');
-  WriteLn(Format('Оригинальных звуков: %d', [SoundCount]));
-  WriteLn(Format('Псевдонимов звуков: %d', [AliasCount]));
-  WriteLn(Format('Музыкальных потоков: %d', [LoadedMusicCount]));
-  WriteLn(Format('Всего активных ссылок: %d', [TotalRefs]));
-  WriteLn(Format('Громкость звуков: %.2f', [FDefaultVolume]));
-  WriteLn(Format('Громкость музыки: %.2f', [FDefaultMusicVolume]));
+  // // Writeln('=== Статистика менеджера звуков ===');
+  // // Writeln(Format('Оригинальных звуков: %d', [SoundCount]));
+  // // Writeln(Format('Псевдонимов звуков: %d', [AliasCount]));
+  // // Writeln(Format('Музыкальных потоков: %d', [LoadedMusicCount]));
+  // // Writeln(Format('Всего активных ссылок: %d', [TotalRefs]));
+  // // Writeln(Format('Громкость звуков: %.2f', [FDefaultVolume]));
+  // // Writeln(Format('Громкость музыки: %.2f', [FDefaultMusicVolume]));
 end;
 
 procedure TSoundManager.UnloadAll;

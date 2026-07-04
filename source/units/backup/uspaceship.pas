@@ -5,7 +5,7 @@ unit uSpaceShip;
 interface
 
 uses
-  Classes, SysUtils, raylib, raymath, math, r3d, SpaceEngine, global, particles;
+  Classes, SysUtils, raylib, raymath, math, r3d, SpaceEngine, global, particles, GameSounds;
 
 const
   MAX_IMPACTS = 16;
@@ -112,7 +112,8 @@ type
     procedure Render; override;
     procedure Shoot; virtual;
     procedure HandleShooting(const DeltaTime: Single);
-    procedure SpawnImpact(const PositionImpact, Normal: TVector3; ImpactColor: TColorB);
+    procedure SpawnImpact(const PositionImpact, Normal: TVector3; ImpactColor: TColorB;
+      ABrightness: Single = 10.0; ASpeedMult: Single = 1.0; ASizeMult: Single = 1.0);
     function  ApplyDamage(DamageAmount: Single; DamageSource: TSpaceActor): Boolean;
     procedure SetShieldActive(Active: Boolean);
     procedure RepairShield(Amount: Single);
@@ -178,55 +179,80 @@ end;
 constructor TExplosionEffect.Create(const APosition: TVector3; Color: TColorB;
   RangePoints: Single);
 var
-  i: Integer;
-  BaseColor: TColorB;
-  DarkerColor: TColorB;
-  BrighterColor: TColorB;
+  i, j: Integer;
+  WhiteHot, OrangeCore, OrangeMid, DarkRed, Ember: TColorB;
 begin
   inherited Create;
   FPosition := APosition;
   FActive := True;
-  FLifeTime := 1.2;  // Взрыв длится 1.2 секунды
+  FLifeTime := 2.0;
 
-  // Создаем вариации цвета на основе переданного
-  BaseColor := Color;
+  WhiteHot := ColorCreate(255, 255, 255, 255);
+  OrangeCore := ColorCreate(255, 200, 80, 255);
+  OrangeMid := ColorCreate(255, 130, 30, 255);
+  DarkRed := ColorCreate(180, 40, 10, 255);
+  Ember := ColorCreate(120, 30, 5, 255);
 
-  // Более темный цвет (на 40% темнее)
-  DarkerColor.r := Max(0, BaseColor.r div 100 * 60);
-  DarkerColor.g := Max(0, BaseColor.g div 100 * 60);
-  DarkerColor.b := Max(0, BaseColor.b div 100 * 60);
-  DarkerColor.a := BaseColor.a;
+  // Взрыв 1 — белая вспышка в центре (яркая, быстрая)
+  FImpacts[0] := TLaserImpact.Create(0.08, False);
+  FImpacts[0].UseFullSphere := True;
+  FImpacts[0].SpeedMultiplier := 0.3;
+  FImpacts[0].Brightness := 25.0;
+  FImpacts[0].ParticleColor := WhiteHot;
+  FImpacts[0].Spawn(FPosition, 60);
 
-  // Более яркий цвет (на 40% ярче, но не более 255)
-  BrighterColor.r := Min(255, BaseColor.r + (255 - BaseColor.r) div 100 * 40);
-  BrighterColor.g := Min(255, BaseColor.g + (255 - BaseColor.g) div 100 * 40);
-  BrighterColor.b := Min(255, BaseColor.b + (255 - BaseColor.b) div 100 * 40);
-  BrighterColor.a := BaseColor.a;
+  // Взрыв 2 — оранжевое ядро (основной объём)
+  FImpacts[1] := TLaserImpact.Create(0.15, False);
+  FImpacts[1].UseFullSphere := True;
+  FImpacts[1].SpeedMultiplier := 0.2;
+  FImpacts[1].Brightness := 18.0;
+  FImpacts[1].ParticleColor := OrangeCore;
+  FImpacts[1].Spawn(FPosition, 80);
 
-  // Создаем эффекты взрыва
-  for i := 0 to 15 do
+  // Взрыв 3 — оранжевые искры
+  FImpacts[2] := TLaserImpact.Create(0.1, False);
+  FImpacts[2].UseFullSphere := True;
+  FImpacts[2].SpeedMultiplier := 0.35;
+  FImpacts[2].Brightness := 12.0;
+  FImpacts[2].ParticleColor := OrangeMid;
+  FImpacts[2].Spawn(FPosition, 50);
+
+  // Взрыв 4 — тёмные обломки
+  FImpacts[3] := TLaserImpact.Create(0.2, False);
+  FImpacts[3].UseFullSphere := True;
+  FImpacts[3].SpeedMultiplier := 0.12;
+  FImpacts[3].Brightness := 6.0;
+  FImpacts[3].ParticleColor := DarkRed;
+  FImpacts[3].Spawn(FPosition, 30);
+
+  // Взрыв 5 — тлеющие угли (медленные, мелкие)
+  FImpacts[4] := TLaserImpact.Create(0.06, True);
+  FImpacts[4].UseFullSphere := False;
+  FImpacts[4].SpeedMultiplier := 0.08;
+  FImpacts[4].Brightness := 8.0;
+  FImpacts[4].ParticleColor := Ember;
+  FImpacts[4].Spawn(FPosition, 40);
+
+  // Взрыв 6..10 — случайные вспышки вокруг эпицентра
+  for j := 5 to 10 do
   begin
-    //FImpacts[i] := TLaserImpact.CreateFromFile('data/textures/gfx/Explosion.png', 0.05, False);
-    FImpacts[i] := TLaserImpact.Create( 0.05, False);
-    FImpacts[i].UseFullSphere := True;
-    FImpacts[i].SpeedMultiplier := 0.15;
+    FImpacts[j] := TLaserImpact.Create(0.07, False);
+    FImpacts[j].UseFullSphere := True;
+    FImpacts[j].SpeedMultiplier := 0.25 + Random * 0.2;
+    FImpacts[j].Brightness := 10.0 + Random * 10.0;
 
-    // Случайная позиция вокруг центра взрыва
-    FImpacts[i].Spawn(
-      Vector3Add(FPosition, Vector3Create(
-        RandomRange(-RangePoints, RangePoints),
-        RandomRange(-RangePoints, RangePoints),
-        RandomRange(-RangePoints, RangePoints)
-      )),
-      15 + Random(35)  // Размер взрыва от 15 до 49
-    );
-
-    // Используем переданный цвет с вариациями
-    case Random(5) of
-      0, 1: FImpacts[i].ParticleColor := BaseColor;           // Основной цвет (40% частиц)
-      2, 3: FImpacts[i].ParticleColor := BrighterColor;       // Яркий цвет (40% частиц)
-      4:    FImpacts[i].ParticleColor := DarkerColor;         // Темный цвет (20% частиц)
+    case Random(3) of
+      0: FImpacts[j].ParticleColor := WhiteHot;
+      1: FImpacts[j].ParticleColor := OrangeCore;
+      2: FImpacts[j].ParticleColor := OrangeMid;
     end;
+
+    FImpacts[j].Spawn(
+      Vector3Add(FPosition, Vector3Create(
+        RandomRange(-0.3, 0.3),
+        RandomRange(-0.3, 0.3),
+        RandomRange(-0.3, 0.3))),
+      20 + Random(20));
   end;
 end;
 
@@ -234,7 +260,7 @@ destructor TExplosionEffect.Destroy;
 var
   i: Integer;
 begin
-  for i := 0 to 15 do
+  for i := 0 to 10 do
     if FImpacts[i] <> nil then
       FImpacts[i].Free;
   inherited Destroy;
@@ -248,8 +274,7 @@ begin
 
   FLifeTime := FLifeTime - DeltaTime;
 
-  // Обновляем все эффекты взрыва
-  for i := 0 to 15 do
+  for i := 0 to 10 do
     if FImpacts[i] <> nil then
       FImpacts[i].Update(DeltaTime);
 
@@ -263,7 +288,7 @@ var
 begin
   if not FActive then Exit;
 
-  for i := 0 to 15 do
+  for i := 0 to 10 do
     if FImpacts[i] <> nil then
       FImpacts[i].Draw();
 end;
@@ -331,7 +356,8 @@ begin
   end;
   Laser.LaserColor := FLaserColor;
   FLastShotTime := GetTime();
-  Laser.Shooter := Self; // Запоминаем стрелка
+  Laser.Shooter := Self;
+  Laser.ParentActor := Self;
 end;
 
 function TSpaceShip.GetFreeImpact: TLaserImpact;
@@ -625,8 +651,8 @@ begin
     scCobraMk3:
     begin
       LoadModelFromFile('data/models/ships/cobra_mk3.glb','');
-      CapsuleHeight := 3.3;
-      CapsuleRadius := 3.3;
+      CapsuleHeight := 0.3;
+      CapsuleRadius := 0.3;
       FEngineIndex := 2;
     end;
 
@@ -741,12 +767,7 @@ var
   i: Integer;
 begin
   for i := 0 to MAX_IMPACTS - 1 do
-    FImpacts[i].Free;
-
-  // Удаляем эффект взрыва
-  if FExplosionEffect <> nil then
-    FreeAndNil(FExplosionEffect);
-
+    FreeAndNil(FImpacts[i]);
   inherited Destroy;
 end;
 
@@ -816,7 +837,7 @@ begin
 end;
 
 procedure TSpaceShip.SpawnImpact(const PositionImpact, Normal: TVector3;
-  ImpactColor: TColorB);
+  ImpactColor: TColorB; ABrightness: Single; ASpeedMult: Single; ASizeMult: Single);
 var
   Impact: TLaserImpact;
 begin
@@ -825,6 +846,9 @@ begin
   begin
     Impact.SpawnWithNormal(PositionImpact, Normal, 40);
     Impact.ParticleColor := ImpactColor;
+    Impact.Brightness := ABrightness;
+    Impact.SpeedMultiplier := ASpeedMult;
+    Impact.SizeMultiplier := ASizeMult;
   end;
 end;
 
@@ -908,14 +932,7 @@ begin
   begin
     Model.materials[FEngineIndex].emission.color := TrailColor;
     Model.materials[FEngineIndex].emission.energy := Clamp(Abs(Self.GetSpeed)/MaxSpeed * FEnergyTrail, 0.1, FEnergyTrail);
-   {
-    Model^.materials[FEngineIndex].orm.occlusion := 1.0;
-    Model^.materials[FEngineIndex].orm.roughness := 0.25;
-    Model^.materials[FEngineIndex].orm.metalness := 0.75;
-    }
-    // todo hz hz for i := 0 to  Model^.materialCount -1 do  Model^.materials[i].orm.metalness:=2.5;
   end;
-
 
   // Обновляем щит
   UpdateShield(DeltaTime);
@@ -951,7 +968,7 @@ end;
 procedure TPlayerShip.Shoot;
 begin
   inherited Shoot;
-  SetSoundVolume(LaserSound[FCurrentSoundLaser], FXSoundVolume);
+  SetSoundVolume(LaserSound[FCurrentSoundLaser], FXSoundVolume + 0.5);
   PlaySound(LaserSound[FCurrentSoundLaser]);
   Inc(FCurrentSoundLaser);
   if (FCurrentSoundLaser >= MAX_LASER_SOUND - 1) then

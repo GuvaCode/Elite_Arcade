@@ -80,8 +80,8 @@ begin
   FCurrentIndex := 0;
   FTotalResources := Length(SoundFiles) + Length(TexturePlanetsFiles);
 
-  WriteLn('=== ScreenLoader Init ===');
-  WriteLn('Total resources to load: ', FTotalResources);
+  //TraceLog(LOG_INFO, '=== ScreenLoader Init ===');
+  //TraceLog(LOG_INFO,'Total resources to load: ', FTotalResources);
 
   FLoaderName := 'Preparing to load...';
   FLoadAccumulator := 0;
@@ -106,7 +106,7 @@ var
 begin
   if not FLoadingStarted then
   begin
-    WriteLn('ScreenLoader: Starting load process...');
+    //TraceLog(LOG_INFO,'ScreenLoader: Starting load process...');
     FLoadingStarted := True;
     FCurrentIndex := 0;
     FLoadAccumulator := 0;
@@ -121,12 +121,12 @@ begin
     begin
       FLoadAccumulator := FLoadAccumulator - FLoadDelay;
 
-      WriteLn(Format('Loading resource %d/%d', [FCurrentIndex + 1, FTotalResources]));
+      //// // Writeln(Format('Loading resource %d/%d', [FCurrentIndex + 1, FTotalResources]));
 
       if FCurrentIndex < Length(SoundFiles) then
       begin
         FLoaderName := 'Loading sounds...';
-        WriteLn('  -> Loading all sounds via GameSounds');
+        // TraceLog(LOG_INFO,'  -> Loading all sounds via GameSounds');
         LoadAllSounds;
         FCurrentIndex := Length(SoundFiles);
       end
@@ -137,7 +137,7 @@ begin
         if idx < Length(TexturePlanetsFiles) then
         begin
           FLoaderName := 'Loading planet texture: ' + ExtractFileName(TexturePlanetsFiles[idx]);
-          WriteLn('  -> ', FLoaderName);
+          //TraceLog(LOG_INFO, PAnsiChar('> ' + FLoaderName) );
           PlanetTexture[idx] := LoadTexture(PChar(TexturePlanetsFiles[idx]));
           Inc(FCurrentIndex);
         end;
@@ -146,11 +146,11 @@ begin
 
     if FCurrentIndex >= FTotalResources then
     begin
-      WriteLn('All resources loaded successfully!');
+      // TraceLog(LOG_INFO,'All resources loaded successfully!');
       FLoadingComplete := True;
       FLoaderName := 'Loading complete!';
       SetFXVolume(50);
-      WriteLn('Exiting to space screen...');
+      //TraceLog(LOG_INFO,'Exiting to space screen...');
       Self.ExitScreen(SCREEN_SPACE);
     end;
   end;

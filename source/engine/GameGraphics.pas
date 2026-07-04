@@ -122,8 +122,8 @@ begin
   FBloomIntensity := 0.3;
   FBloomThreshold := 0.0;
 
-  FTonemapMode := R3D_TONEMAP_LINEAR;
-  FTonemapExposure := 1.0;
+  FTonemapMode := R3D_TONEMAP_ACES;//R3D_TONEMAP_LINEAR;
+  FTonemapExposure := 3.0;
   FTonemapWhite := 1.0;
 
   FBrightness := 1.5;
@@ -176,9 +176,9 @@ begin
   env^.bloom.mode := bloomMode;
   env^.bloom.intensity := FBloomIntensity;
   env^.bloom.threshold := FBloomThreshold;
-  env^.bloom.levels := 0.5;
-  env^.bloom.softThreshold := 0.5;
-  env^.bloom.filterRadius := 1.0;
+//  env^.bloom.levels := 0.5;
+ // env^.bloom.softThreshold := 0.5;
+ // env^.bloom.filterRadius := 1.0;
 
   env^.tonemap.mode := FTonemapMode;
   env^.tonemap.exposure := FTonemapExposure;
@@ -192,15 +192,19 @@ begin
   env^.ssao.intensity := FSSAOIntensity;
   env^.ssil.enabled := False;
   env^.ssgi.enabled := False;
+ // R3D_ENVIRONMENT_SET('ssgi.intensity', 1.0);
   env^.ssr.enabled := FSSREnabled;
 
+
+
+ {
   if FAutoExposureEnabled then
     env^.autoExposure.minEV := FAutoExposureMinEV
   else
     env^.autoExposure.minEV := -1.0;
   env^.autoExposure.maxEV := FAutoExposureMaxEV;
-
-  if FDoFEnabled then
+ }
+ { if FDoFEnabled then
     env^.dof.mode := R3D_DOF_ENABLED
   else
     env^.dof.mode := R3D_DOF_DISABLED;
@@ -214,7 +218,7 @@ begin
   env^.fog.end_ := 200.0;
   env^.fog.density := 0.02;
 
-  env^.volumetricFog.enabled := False;
+  env^.volumetricFog.enabled := False; }
 end;
 
 procedure TGameGraphics.SaveToFile(const APath: string);

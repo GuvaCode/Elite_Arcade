@@ -88,18 +88,67 @@ end;
 end;
 
 procedure TPlanet.OnCollision(const Actor: TSpaceActor);
-var Impact: TLaserImpact;
+var
+  Impact: TLaserImpact;
+  velDir: TVector3;
+  speed: Single;
 begin
   inherited OnCollision(Actor);
+
+  if not (Actor is TSpaceShip) then Exit;
+
+  // Направление пламени — ПРОТИВ скорости (назад, за кораблём)
+  speed := Vector3Length(Actor.Velocity);
+  if speed < 0.1 then
+    velDir := Vector3Negate(Actor.GetForward())
+  else
+    velDir := Vector3Negate(Vector3Normalize(Actor.Velocity));
+
+  // Основное пламя — оранжевое, медленное, тянется за кораблём
   Impact := GetFreeImpact;
-
-  if (Actor is TSpaceShip) then
+  if Impact <> nil then
   begin
-    Impact.ParticleColor := ORANGERED;
-    Impact.Spawn(Actor.Position, 2);
-
-    (Actor as TSpaceShip).ApplyDamage(0.2,Actor);;
+    Impact.ParticleColor := ColorCreate(255, 140, 30, 255);
+    Impact.Brightness := 15.0;
+    Impact.SpeedMultiplier := 0.08;
+    Impact.UseFullSphere := False;
+    Impact.SpawnWithNormal(Actor.Position, velDir, 20);
   end;
+
+  // Ядро пламени — жёлтое, быстрее
+  Impact := GetFreeImpact;
+  if Impact <> nil then
+  begin
+    Impact.ParticleColor := ColorCreate(255, 220, 80, 255);
+    Impact.Brightness := 20.0;
+    Impact.SpeedMultiplier := 0.12;
+    Impact.UseFullSphere := False;
+    Impact.SpawnWithNormal(Actor.Position, velDir, 12);
+  end;
+
+  // Горячая точка — белая, у корпуса
+  Impact := GetFreeImpact;
+  if Impact <> nil then
+  begin
+    Impact.ParticleColor := ColorCreate(255, 255, 220, 255);
+    Impact.Brightness := 25.0;
+    Impact.SpeedMultiplier := 0.04;
+    Impact.UseFullSphere := False;
+    Impact.SpawnWithNormal(Actor.Position, velDir, 8);
+  end;
+
+  // Красные края — медленные, тлеющие
+  Impact := GetFreeImpact;
+  if Impact <> nil then
+  begin
+    Impact.ParticleColor := ColorCreate(180, 40, 5, 255);
+    Impact.Brightness := 8.0;
+    Impact.SpeedMultiplier := 0.05;
+    Impact.UseFullSphere := False;
+    Impact.SpawnWithNormal(Actor.Position, velDir, 10);
+  end;
+
+  (Actor as TSpaceShip).ApplyDamage(0.3, Actor);
 end;
 
 function TPlanet.SeedPlanet(inseed: integer): integer;

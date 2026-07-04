@@ -608,11 +608,11 @@ begin
       [Vector3Distance(Position, FTarget.Position)])
   else
     targetName := ' [NoTarget]';
-
+ {
   TraceLog(LOG_INFO, PChar(Format('AI %s%s Pos:(%.0f,%.0f,%.0f) HP:%.0f/%.0f Yaw:%.2f Fwd:%.2f',
     [stateStr, targetName, Position.x, Position.y, Position.z,
      HullHealth, ShieldHealth, InputYawLeft, InputForward])));
-
+   }
   case FAiState of
     asPatrol: DoPatrol(DeltaTime);
     asChase:  DoChase(DeltaTime);

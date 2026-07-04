@@ -18,6 +18,7 @@ type
     FDamage: Single;
     FLifetime: Single;
     FMaxLifetime: Single;
+    FShooter: TSpaceActor;
     FSpeed: Single;
     FLaserMesh: TR3D_Mesh;
     FLaserMaterial: TR3D_Material;
@@ -40,6 +41,7 @@ type
     property Owner: TLaserOwner read FOwner;
     property LaserColor: TColorB read FLaserColor write SetLaserColor;
     property HitPos: TVector3 read FHitPos;
+    property Shooter: TSpaceActor read FShooter write FShooter;
   end;
 
 implementation
@@ -118,9 +120,14 @@ begin
 
   Rotation := QuaternionFromMatrix(rotMatrix);
 
-  CapsuleHeight := 0.2;
-  CapsuleRadius := 0.2;
+  // Капсула лазера покрывает ~2 кадра движения для надёжного детекта
+  CapsuleHeight := FSpeed * 0.03;
+  CapsuleRadius := 0.3;
   self.CapsuleVector:=cvUp;
+
+  // Лазер в группе 1, коллизится с группой 0 (игроки/корабли)
+  CollisionGroups := [1];
+  CollideWithGroups := [0];
 end;
 
 procedure TLaser.Update(const DeltaTime: Single);
@@ -169,24 +176,31 @@ end;
 procedure TLaser.OnHit(const HitPos: TVector3; const Target: TSpaceActor);
 var
   hitNormal: TVector3;
-  //variantColor: TColorB;
+  brightColor: TColorB;
+  r, g, b: Byte;
 begin
   if FIsHit then Exit;
   FIsHit := True;
   FHitPos := HitPos;
 
-  // Вычисляем нормаль удара (направление от поверхности)
   hitNormal := Vector3Negate(FDirection);
 
-  // Спавним эффект с нормалью и случайным оттенком цвета
   if Target is TSpaceShip then
   begin
-    // Создаем случайный оттенок базового цвета лазера
-   // variantColor := GetRandomColorVariant(FLaserColor);
-   (Target as TSpaceShip).SpawnImpact(HitPos, hitNormal, FLaserColor);
+    r := FLaserColor.r;
+    g := FLaserColor.g;
+    b := FLaserColor.b;
 
+    // Яркая вспышка в центре — мелкие быстрые частицы
+    brightColor := ColorCreate(
+      Min(r + 80, 255),
+      Min(g + 80, 255),
+      Min(b + 80, 255), 255);
 
+    (Target as TSpaceShip).SpawnImpact(HitPos, hitNormal, brightColor, 20.0, 1.8, 0.4);
 
+    // Медленные крупные искры — «мусор»
+    (Target as TSpaceShip).SpawnImpact(HitPos, hitNormal, FLaserColor, 8.0, 0.6, 1.8);
   end;
   Dead;
 end;

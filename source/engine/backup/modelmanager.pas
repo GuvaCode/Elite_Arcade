@@ -307,7 +307,7 @@ begin
   begin
     // Создаём временную TModel из TR3D_Model
     // Это сложно, поэтому лучше всегда предоставлять упрощенную модель
-    WriteLn('WARNING: Building collider from main model - may be slow!');
+    // Writeln('WARNING: Building collider from main model - may be slow!');
     ModelToUse := Default(TModel);
     // TODO: Конвертация TR3D_Model -> TModel
   end
@@ -810,14 +810,14 @@ begin
     FCriticalSection.Leave;
   end;
 
-  WriteLn(Format('=== Model Manager Statistics ===', []));
-  WriteLn(Format('Total models: %d', [FModels.Count]));
-  WriteLn(Format('Loaded main models (r3d): %d', [LoadedCount]));
-  WriteLn(Format('  - from files: %d', [LoadedCount - MemoryModelsCount]));
-  WriteLn(Format('  - from memory: %d', [MemoryModelsCount]));
-  WriteLn(Format('Loaded enhanced models (raylib): %d', [EnhancedCount]));
-  WriteLn(Format('Built enhanced colliders: %d', [ColliderCount]));
-  WriteLn(Format('Total active references: %d', [TotalRefs]));
+  // Writeln(Format('=== Model Manager Statistics ===', []));
+  // Writeln(Format('Total models: %d', [FModels.Count]));
+  // Writeln(Format('Loaded main models (r3d): %d', [LoadedCount]));
+  // Writeln(Format('  - from files: %d', [LoadedCount - MemoryModelsCount]));
+  // Writeln(Format('  - from memory: %d', [MemoryModelsCount]));
+  // Writeln(Format('Loaded enhanced models (raylib): %d', [EnhancedCount]));
+  // Writeln(Format('Built enhanced colliders: %d', [ColliderCount]));
+  // Writeln(Format('Total active references: %d', [TotalRefs]));
 end;
 
 end.

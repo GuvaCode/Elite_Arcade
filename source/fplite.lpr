@@ -42,7 +42,8 @@ begin
   R3D_Init(GetScreenWidth, GetScreenHeight);
 
   Graphics := TGameGraphics.Create;
-  Graphics.LoadFromFile(SETTINGS_PATH);
+  Graphics.Apply;
+ // Graphics.LoadFromFile(SETTINGS_PATH);
 
   InitAudioDevice();
 

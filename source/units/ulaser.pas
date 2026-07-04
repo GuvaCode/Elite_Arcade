@@ -197,7 +197,7 @@ begin
       Min(g + 80, 255),
       Min(b + 80, 255), 255);
 
-    (Target as TSpaceShip).SpawnImpact(HitPos, hitNormal, brightColor, 20.0, 1.8, 0.4);
+    (Target as TSpaceShip).SpawnImpact(HitPos, hitNormal, brightColor, 10.0, 1.8, 0.4);
 
     // Медленные крупные искры — «мусор»
     (Target as TSpaceShip).SpawnImpact(HitPos, hitNormal, FLaserColor, 8.0, 0.6, 1.8);

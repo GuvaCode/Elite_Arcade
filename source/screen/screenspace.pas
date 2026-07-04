@@ -56,18 +56,20 @@ var
   Position: TVector3;
   FarAsteroidPos: TVector3;
 begin
-  WriteLn('GenerateSpace called, Cleaning=', Cleaning, ', FSpaceGenerated=', FSpaceGenerated);
+ // // // Writeln('GenerateSpace called, Cleaning=', Cleaning, ', FSpaceGenerated=', FSpaceGenerated);
   SetFXVolume(10);
+  //Universe.SetCurrentPlanet(Universe.FindPlanetByName('ALAZA'));
+   Universe.SetCurrentPlanet(GetRandomValue(0, GALAXY_SIZE -1));
   // Защита от повторной генерации
   if FSpaceGenerated and not Cleaning then
   begin
-    WriteLn('Space already generated, skipping...');
+  //  // // Writeln('Space already generated, skipping...');
     Exit;
   end;
 
   if Cleaning then
   begin
-    WriteLn('Clearing existing space objects...');
+  //  // // Writeln('Clearing existing space objects...');
     if Assigned(Engine) then
       Engine.Clear;
     Station := nil;
@@ -78,7 +80,7 @@ begin
   // Станции
   if Station = nil then
   begin
-    WriteLn('Creating station...');
+   // // // Writeln('Creating station...');
     case Universe.GetStationType(Universe.GetCurrentPlanetIndex) of
       stCoriolis: StationClass := stcCoriolis;
       stDodecahedron: StationClass := stcDodo;
@@ -88,9 +90,9 @@ begin
   end;
 
   // Станция Hermit
-  if Hermit = nil then
+  {if Hermit = nil then
   begin
-    WriteLn('Creating Hermit station and asteroids...');
+    // // Writeln('Creating Hermit station and asteroids...');
     Hermit := TSpaceStation.Create(Engine, stcHermit);
     Hermit.Position := Vector3Create(150, 50, 100);
 
@@ -140,14 +142,14 @@ begin
       );
       TAsteroid.Create(Engine, GetRandomValue(1, 15), Position);
     end;}
-  end;
+  end; }
 
-  Universe.SetCurrentPlanet(Universe.FindPlanetByName('ALAZA'));
+
 
   // Небула
   if NebulaSkybox = nil then
   begin
-    WriteLn('Creating nebula skybox...');
+    //// // Writeln('Creating nebula skybox...');
     NebulaSkybox := TNebulaSkybox.Create(GetScreenWidth, GetScreenHeight);
     NebulaSkybox.SetNebulaIndex(Universe.GetCurrentPlanetIndex);
   end;
@@ -155,14 +157,14 @@ begin
   // Планета
   if Planet = nil then
   begin
-    WriteLn('Creating planet...');
+    //// // Writeln('Creating planet...');
     Planet := TPlanet.Create(Engine, Universe.GetCurrentPlanetIndex);
   end;
 
   // Корабль игрока
   if PlayerShip = nil then
   begin
-    WriteLn('Creating player ship...');
+    //// // Writeln('Creating player ship...');
     PlayerShip := TPlayerShip.Create(Engine, scCobraMk3);
     PlayerShip.TrailColor := BLUE;
     PlayerShip.LaserClass := lcMilitary;
@@ -173,17 +175,17 @@ begin
   // Радар
   if FRadar = nil then
   begin
-    WriteLn('Creating radar...');
+    //// // Writeln('Creating radar...');
     FRadar := TRadar.Create(Engine);
     FRadar.SetPlayer(PlayerShip);
-    FRadar.MaxRange := 150;
+    FRadar.MaxRange := 100;
     FRadar.RadarSize := 240;
   end;
 
   // AI корабли - создаем только если их нет
   if Engine.Count < 30 then
   begin
-    WriteLn('Creating AI ships...');
+    //// // Writeln('Creating AI ships...');
     {for i := 0 to 9 do
     begin
       AI := TAiShip.Create(Engine, scViper);
@@ -232,12 +234,12 @@ begin
     FRadioChatter := TRadioChatter.Create('data/sound/radio/');
 
   FSpaceGenerated := True;
-  WriteLn('GenerateSpace completed. Engine count: ', Engine.Count);
+  //// // Writeln('GenerateSpace completed. Engine count: ', Engine.Count);
 end;
 
 procedure TScreenSpace.Init;
 begin
-  WriteLn('TScreenSpace.Init called');
+  TraceLog(LOG_INFO,'TScreenSpace.Init called');
   FInitDone := False;
   FSpaceGenerated := False;
   FDebug := False;
@@ -256,13 +258,13 @@ begin
   SetMousePosition(GetScreenWidth div 2, GetScreenHeight div 2);
 
   FInitDone := True;
-  WriteLn('TScreenSpace.Init completed');
+  TraceLog(LOG_INFO,'TScreenSpace.Init completed');
 
 end;
 
 procedure TScreenSpace.Shutdown;
 begin
-  WriteLn('TScreenSpace.Shutdown called');
+   TraceLog(LOG_INFO,'TScreenSpace.Shutdown called');
   if Assigned(FRadioChatter) then
     FreeAndNil(FRadioChatter);
   if Assigned(Engine) then
@@ -431,19 +433,19 @@ end;
 procedure TScreenSpace.Show;
 begin
   inherited Show;
-  WriteLn('TScreenSpace.Show called');
+   TraceLog(LOG_INFO,'TScreenSpace.Show called');
 
   // Генерируем космос только один раз
   if not FSpaceGenerated then
     GenerateSpace(True)
   else
-    WriteLn('Space already generated, skipping GenerateSpace');
+     TraceLog(LOG_INFO,'Space already generated, skipping GenerateSpace');
 end;
 
 procedure TScreenSpace.Hide;
 begin
   inherited Hide;
-  WriteLn('TScreenSpace.Hide called');
+   TraceLog(LOG_INFO,'TScreenSpace.Hide called');
 end;
 
 end.

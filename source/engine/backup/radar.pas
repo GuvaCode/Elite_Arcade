@@ -93,14 +93,20 @@ end;
 
 procedure TRadar.ZoomIn;
 begin
-  if FMaxRange < 500 then
-    FMaxRange := FMaxRange + 50;
+  if FZoomLevel < 5 then
+  begin
+    Inc(FZoomLevel);
+    FMaxRange := 250 * FZoomLevel;
+  end;
 end;
 
 procedure TRadar.ZoomOut;
 begin
-  if FMaxRange > 100 then
-    FMaxRange := FMaxRange - 50;
+  if FZoomLevel > 1 then
+  begin
+    Dec(FZoomLevel);
+    FMaxRange := 250 * FZoomLevel;
+  end;
 end;
 
 procedure TRadar.ResetZoom;
@@ -123,10 +129,6 @@ var
   fwd, right, up: TVector3;
   distance: Single;
 begin
-  // Зум клавишами +/-
-  if IsKeyReleased(KEY_EQUAL) or IsKeyReleased(KEY_KP_ADD) then ZoomIn;
-  if IsKeyReleased(KEY_MINUS) or IsKeyReleased(KEY_KP_SUBTRACT) then ZoomOut;
-
   if (FPlayer = nil) or (FEngine = nil) then Exit;
 
   fwd  := FPlayer.GetForward();
@@ -276,7 +278,7 @@ begin
   DrawText('R', Round(cx + ww - 10), cy - 4, 8, gridColor);
   DrawText('L', Round(cx - ww + 4), cy - 4, 8, gridColor);
 
-  DrawText(PChar(TextFormat('%dm', Round(FMaxRange))),
+  DrawText(PChar(TextFormat('%dkm', Round(FMaxRange / 10))),
     cx - 12, Round(cy + hh + 5), 8, gridColor);
 
   DrawRectangle(cx - 3, cy - 3, 6, 6, gridColor);

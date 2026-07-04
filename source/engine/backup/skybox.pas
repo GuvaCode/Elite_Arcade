@@ -225,8 +225,10 @@ begin
 
   FAmbientCustom := R3D_GenAmbientMap(FSkyCustom, R3D_AMBIENT_ILLUMINATION or R3D_AMBIENT_REFLECTION);
 
+  FBackGrounds.color := SKYBLUE;
   FBackGrounds.energy := 1.0;
-  FAmbients.energy := 1.0;
+  FAmbients.color := DARKGRAY;
+  FAmbients.energy := 0.5;
   FAmbients.map := FAmbientCustom;
   FBackGrounds.sky := FSkyCustom;
 
@@ -273,7 +275,7 @@ begin
   R3D_SetLightDirection(FLight, FSunDirection);
   R3D_EnableLight(FLight);
   R3D_SetLightEnergy(FLight, 0.8);
-  R3D_SetLightColorV(FLight, FSunColor);
+  R3D_SetLightColorLinear(FLight, FSunColor);
 
 
   R3D_SetShadowUpdateMode(FLight, R3D_SHADOW_UPDATE_CONTINUOUS);
@@ -285,8 +287,8 @@ begin
 
   UpdateUniforms;
 
-  WriteLn('INFO: NEBULASKY: ' + Format('Seed: %.3f, SunDir: (%.2f, %.2f, %.2f)',
-    [FSeed, FSunDirection.x, FSunDirection.y, FSunDirection.z]));
+  // Writeln('INFO: NEBULASKY: ' + Format('Seed: %.3f, SunDir: (%.2f, %.2f, %.2f)',
+   // [FSeed, FSunDirection.x, FSunDirection.y, FSunDirection.z]));
 end;
 
 procedure TNebulaSkybox.SetPlanet(PlanetType: Integer; Size: Single; Direction: TVector3);
@@ -297,8 +299,8 @@ begin
 
   UpdateUniforms;
 
-  WriteLn('INFO: PLANET: ' + Format('Type: %d, Size: %.3f, Dir: (%.2f, %.2f, %.2f)',
-    [FPlanetType, FPlanetSize, FPlanetDirection.x, FPlanetDirection.y, FPlanetDirection.z]));
+  //// Writeln('INFO: PLANET: ' + Format('Type: %d, Size: %.3f, Dir: (%.2f, %.2f, %.2f)',
+  //  [FPlanetType, FPlanetSize, FPlanetDirection.x, FPlanetDirection.y, FPlanetDirection.z]));
 end;
 
 procedure TNebulaSkybox.HidePlanet;
@@ -306,7 +308,7 @@ begin
   FPlanetSize := 0.0;
   UpdateUniforms;
 
-  WriteLn('INFO: Planet hidden');
+  // Writeln('INFO: Planet hidden');
 end;
 
 procedure TNebulaSkybox.Update;

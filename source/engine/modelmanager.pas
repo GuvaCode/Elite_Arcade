@@ -140,7 +140,7 @@ begin
   FNextHandle := 1;
   FCriticalSection := TCriticalSection.Create;
   FLoadCounter := 0;
-  WriteLn('[ModelManager] Created');
+  // // Writeln('[ModelManager] Created');
 end;
 
 destructor TModelManager.Destroy;
@@ -150,7 +150,7 @@ var
   Handle: TModelHandle;
   Info: TModelInfo;
 begin
-  WriteLn('[ModelManager] Destroying, unloading all models...');
+  // // Writeln('[ModelManager] Destroying, unloading all models...');
 
   ToRemove := specialize TList<TModelHandle>.Create;
   try
@@ -182,7 +182,7 @@ begin
   end;
 
   FModels.Free;
-  WriteLn('[ModelManager] Destroyed');
+  // // Writeln('[ModelManager] Destroyed');
   inherited Destroy;
 end;
 
@@ -198,7 +198,7 @@ var
   Info: TModelInfo;
 begin
   Inc(FLoadCounter);
-  WriteLn(Format('[ModelManager] LOAD #%d: %s', [FLoadCounter, FilePath]));
+  // // Writeln(Format('[ModelManager] LOAD #%d: %s', [FLoadCounter, FilePath]));
 
   Result := GetNewHandle;
   FillChar(Info, SizeOf(TModelInfo), 0);
@@ -219,12 +219,12 @@ begin
   if Info.Loaded then
   begin
     FModels.Add(Result, Info);
-    WriteLn(Format('[ModelManager] Loaded OK: %s, Handle=%d', [FilePath, Result]));
+    // // Writeln(Format('[ModelManager] Loaded OK: %s, Handle=%d', [FilePath, Result]));
   end
   else
   begin
     Result := -1;
-    WriteLn(Format('[ModelManager] FAILED to load: %s', [FilePath]));
+    // // Writeln(Format('[ModelManager] FAILED to load: %s', [FilePath]));
   end;
 end;
 
@@ -234,7 +234,7 @@ var
   Info: TModelInfo;
 begin
   Inc(FLoadCounter);
-  WriteLn(Format('[ModelManager] LOAD #%d from memory: %s', [FLoadCounter, Hint]));
+  // // Writeln(Format('[ModelManager] LOAD #%d from memory: %s', [FLoadCounter, Hint]));
 
   Result := GetNewHandle;
   FillChar(Info, SizeOf(TModelInfo), 0);
@@ -258,12 +258,12 @@ begin
   if Info.Loaded then
   begin
     FModels.Add(Result, Info);
-    WriteLn(Format('[ModelManager] Loaded from memory OK: %s, Handle=%d', [Hint, Result]));
+    // // Writeln(Format('[ModelManager] Loaded from memory OK: %s, Handle=%d', [Hint, Result]));
   end
   else
   begin
     Result := -1;
-    WriteLn(Format('[ModelManager] FAILED to load from memory: %s', [Hint]));
+    // // Writeln(Format('[ModelManager] FAILED to load from memory: %s', [Hint]));
   end;
 end;
 
@@ -279,7 +279,7 @@ begin
 
   if not Info.EnhancedLoaded and (FilePath <> '') then
   begin
-    WriteLn(Format('[ModelManager] Loading enhanced model: %s', [FilePath]));
+    // // Writeln(Format('[ModelManager] Loading enhanced model: %s', [FilePath]));
     Info.EnhancedModel := LoadModel(PAnsiChar(FilePath));
     Info.EnhancedLoaded := Info.EnhancedModel.meshCount > 0;
     Info.EnhancedFileName := FilePath;
@@ -288,10 +288,10 @@ begin
     begin
       FModels[Handle] := Info;
       Result := True;
-      WriteLn(Format('[ModelManager] Enhanced model loaded: %s', [FilePath]));
+      // // Writeln(Format('[ModelManager] Enhanced model loaded: %s', [FilePath]));
     end
     else
-      WriteLn(Format('[ModelManager] FAILED to load enhanced model: %s', [FilePath]));
+      // // Writeln(Format('[ModelManager] FAILED to load enhanced model: %s', [FilePath]));
   end
   else
     Result := Info.EnhancedLoaded;
@@ -337,7 +337,7 @@ begin
   begin
     FModels[Handle] := Info;
     Result := True;
-    WriteLn(Format('[ModelManager] Enhanced collider built for handle %d', [Handle]));
+    // // Writeln(Format('[ModelManager] Enhanced collider built for handle %d', [Handle]));
   end;
 end;
 
@@ -366,7 +366,7 @@ begin
   // Защита от пустого пути
   if FilePath = '' then
   begin
-    WriteLn('[ModelManager] ERROR: Empty file path');
+    // // Writeln('[ModelManager] ERROR: Empty file path');
     Exit;
   end;
 
@@ -419,7 +419,7 @@ begin
     FModels[Handle] := Info;
     Result.Handle := Handle;
 
-    WriteLn(Format('[ModelManager] Acquired: %s, Handle=%d, RefCount=%d',
+    // // Writeln(Format('[ModelManager] Acquired: %s, Handle=%d, RefCount=%d',
       [FilePath, Handle, Info.RefCount]));
 
   finally
@@ -509,7 +509,7 @@ var
   Info: TModelInfo;
 begin
   Result.Handle := -1;
-  WriteLn(Format('[ModelManager] LoadModelCopy (NO CACHE): %s', [FilePath]));
+  // // Writeln(Format('[ModelManager] LoadModelCopy (NO CACHE): %s', [FilePath]));
 
   FCriticalSection.Enter;
   try
@@ -536,7 +536,7 @@ begin
 
   if Data = nil then Exit;
 
-  WriteLn(Format('[ModelManager] LoadModelCopyFromMemory (NO CACHE): %s', [Hint]));
+  // // Writeln(Format('[ModelManager] LoadModelCopyFromMemory (NO CACHE): %s', [Hint]));
 
   FCriticalSection.Enter;
   try
@@ -560,7 +560,7 @@ var
   Info: TModelInfo;
 begin
   Result.Handle := -1;
-  WriteLn(Format('[ModelManager] LoadModelCopyWithEnhanced (NO CACHE): %s', [FilePath]));
+  // // Writeln(Format('[ModelManager] LoadModelCopyWithEnhanced (NO CACHE): %s', [FilePath]));
 
   FCriticalSection.Enter;
   try
@@ -598,12 +598,12 @@ begin
     if FModels.TryGetValue(ModelRef.Handle, Info) then
     begin
       Dec(Info.RefCount);
-      WriteLn(Format('[ModelManager] Release: Handle=%d, NewRefCount=%d',
+      // // Writeln(Format('[ModelManager] Release: Handle=%d, NewRefCount=%d',
         [ModelRef.Handle, Info.RefCount]));
 
       if Info.RefCount <= 0 then
       begin
-        WriteLn(Format('[ModelManager] Unloading model: Handle=%d', [ModelRef.Handle]));
+        // // Writeln(Format('[ModelManager] Unloading model: Handle=%d', [ModelRef.Handle]));
 
         if Info.Loaded then
         begin
@@ -813,15 +813,15 @@ begin
     FCriticalSection.Leave;
   end;
 
-  WriteLn('=== Model Manager Statistics ===');
-  WriteLn(Format('Total models in cache: %d', [FModels.Count]));
-  WriteLn(Format('Total load operations: %d', [FLoadCounter]));
-  WriteLn(Format('Loaded main models (r3d): %d', [LoadedCount]));
-  WriteLn(Format('  - from files: %d', [LoadedCount - MemoryModelsCount]));
-  WriteLn(Format('  - from memory: %d', [MemoryModelsCount]));
-  WriteLn(Format('Loaded enhanced models (raylib): %d', [EnhancedCount]));
-  WriteLn(Format('Built enhanced colliders: %d', [ColliderCount]));
-  WriteLn(Format('Total active references: %d', [TotalRefs]));
+  // // Writeln('=== Model Manager Statistics ===');
+  // // Writeln(Format('Total models in cache: %d', [FModels.Count]));
+  // // Writeln(Format('Total load operations: %d', [FLoadCounter]));
+  // // Writeln(Format('Loaded main models (r3d): %d', [LoadedCount]));
+  // // Writeln(Format('  - from files: %d', [LoadedCount - MemoryModelsCount]));
+  // // Writeln(Format('  - from memory: %d', [MemoryModelsCount]));
+  // // Writeln(Format('Loaded enhanced models (raylib): %d', [EnhancedCount]));
+  // // Writeln(Format('Built enhanced colliders: %d', [ColliderCount]));
+  // // Writeln(Format('Total active references: %d', [TotalRefs]));
 end;
 
 function TModelManager.GetLoadedCount: Integer;

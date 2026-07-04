@@ -968,7 +968,7 @@ end;
 procedure TPlayerShip.Shoot;
 begin
   inherited Shoot;
-  SetSoundVolume(LaserSound[FCurrentSoundLaser], FXSoundVolume);
+  SetSoundVolume(LaserSound[FCurrentSoundLaser], FXSoundVolume / 2);
   PlaySound(LaserSound[FCurrentSoundLaser]);
   Inc(FCurrentSoundLaser);
   if (FCurrentSoundLaser >= MAX_LASER_SOUND - 1) then

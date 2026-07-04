@@ -268,11 +268,11 @@ begin
   // Проверка наличия мешей
   if model.meshCount = 0 then
   begin
-    WriteLn('ERROR: CreateEnhancedColliderFromModel: Model has no meshes');
+    // // Writeln('ERROR: CreateEnhancedColliderFromModel: Model has no meshes');
     Exit;
   end;
 
-  WriteLn('INFO: CreateEnhancedColliderFromModel: Model has ', model.meshCount, ' meshes');
+  // // Writeln('INFO: CreateEnhancedColliderFromModel: Model has ', model.meshCount, ' meshes');
 
   // ПРЕДВАРИТЕЛЬНЫЙ ПРОСЧЕТ
   totalVertices := 0;
@@ -288,12 +288,12 @@ begin
 
   if totalVertices = 0 then
   begin
-    WriteLn('ERROR: CreateEnhancedColliderFromModel: No vertices found');
+    // // Writeln('ERROR: CreateEnhancedColliderFromModel: No vertices found');
     Exit;
   end;
 
-  WriteLn('INFO: CreateEnhancedColliderFromModel: Total vertices: ', totalVertices,
-          ', indices: ', totalIndices);
+  // // Writeln('INFO: CreateEnhancedColliderFromModel: Total vertices: ', totalVertices,
+   //       ', indices: ', totalIndices);
 
   // Выделяем память под meshData
   Result.meshData.vertexCapacity := totalVertices;
@@ -306,7 +306,7 @@ begin
 
   if (Result.meshData.vertices = nil) or (Result.meshData.indices = nil) then
   begin
-    WriteLn('ERROR: CreateEnhancedColliderFromModel: Failed to allocate memory');
+    // // Writeln('ERROR: CreateEnhancedColliderFromModel: Failed to allocate memory');
     if Result.meshData.vertices <> nil then FreeMem(Result.meshData.vertices);
     if Result.meshData.indices <> nil then FreeMem(Result.meshData.indices);
     Exit;
@@ -430,32 +430,32 @@ begin
     end;
   end;
 
-  WriteLn('INFO: CreateEnhancedColliderFromModel: Copied ', Result.meshData.vertexCount,
-          ' vertices and ', Result.meshData.indexCount, ' indices');
+  // // Writeln('INFO: CreateEnhancedColliderFromModel: Copied ', Result.meshData.vertexCount,
+  //        ' vertices and ', Result.meshData.indexCount, ' indices');
 
   // Генерируем нормали и тангенты если нужно
   if Result.meshData.indexCount > 0 then
   begin
-    WriteLn('INFO: CreateEnhancedColliderFromModel: Generating normals and tangents...');
+    // // Writeln('INFO: CreateEnhancedColliderFromModel: Generating normals and tangents...');
     R3D_GenMeshDataNormals(@Result.meshData, R3D_PRIMITIVE_TRIANGLES);
     R3D_GenMeshDataTangents(@Result.meshData, R3D_PRIMITIVE_TRIANGLES);
   end;
 
   // Строим BVH
-  WriteLn('INFO: CreateEnhancedColliderFromModel: Building BVH for ',
-          Length(triIndices), ' triangles...');
+  // // Writeln('INFO: CreateEnhancedColliderFromModel: Building BVH for ',
+ //         Length(triIndices), ' triangles...');
   SetLength(Result.nodes, 1);
   Result.rootNode := 0;
   BuildBVH(Result, 0, triIndices);
-  WriteLn('INFO: CreateEnhancedColliderFromModel: BVH built with ',
-          Length(Result.nodes), ' nodes');
+  // // Writeln('INFO: CreateEnhancedColliderFromModel: BVH built with ',
+  //        Length(Result.nodes), ' nodes');
 
   // Заполняем результат
   Result.center := GetBoxCenter(Result.boundingBox);
   Result.radius := Vector3Distance(Result.boundingBox.min, Result.boundingBox.max) * 0.5;
   Result.isValid := True;
 
-  WriteLn('INFO: CreateEnhancedColliderFromModel: Enhanced collider created successfully');
+  // // Writeln('INFO: CreateEnhancedColliderFromModel: Enhanced collider created successfully');
 end;
 
 function CreateEnhancedColliderFromR3DModel(const model: TR3D_Model): TEnhancedCollider;
@@ -479,14 +479,14 @@ begin
   // Проверка наличия мешей
   if model.meshCount = 0 then
   begin
-    WriteLn('ERROR: CreateEnhancedColliderFromR3DModel: Model has no meshes');
+    // // Writeln('ERROR: CreateEnhancedColliderFromR3DModel: Model has no meshes');
     Exit;
   end;
 
   // Проверка наличия meshData
   if model.meshData = nil then
   begin
-    WriteLn('ERROR: CreateEnhancedColliderFromR3DModel: Model has no mesh data');
+    // // Writeln('ERROR: CreateEnhancedColliderFromR3DModel: Model has no mesh data');
     Exit;
   end;
 
@@ -494,7 +494,7 @@ begin
 
   if srcMeshData^.vertices = nil then
   begin
-    WriteLn('ERROR: CreateEnhancedColliderFromR3DModel: Mesh has no vertices');
+    // // Writeln('ERROR: CreateEnhancedColliderFromR3DModel: Mesh has no vertices');
     Exit;
   end;
 
@@ -503,7 +503,7 @@ begin
 
   if totalVertices = 0 then
   begin
-    WriteLn('ERROR: CreateEnhancedColliderFromR3DModel: No vertices found');
+    // // Writeln('ERROR: CreateEnhancedColliderFromR3DModel: No vertices found');
     Exit;
   end;
 
@@ -518,7 +518,7 @@ begin
 
   if (Result.meshData.vertices = nil) or (Result.meshData.indices = nil) then
   begin
-    WriteLn('ERROR: CreateEnhancedColliderFromR3DModel: Failed to allocate memory');
+    // // Writeln('ERROR: CreateEnhancedColliderFromR3DModel: Failed to allocate memory');
     if Result.meshData.vertices <> nil then FreeMem(Result.meshData.vertices);
     if Result.meshData.indices <> nil then FreeMem(Result.meshData.indices);
     Exit;
@@ -554,8 +554,8 @@ begin
   Result.radius := Vector3Distance(Result.boundingBox.min, Result.boundingBox.max) * 0.5;
   Result.isValid := True;
 
-  WriteLn('INFO: CreateEnhancedColliderFromR3DModel: Successfully created collider with ',
-          Result.meshData.vertexCount, ' vertices');
+  // // Writeln('INFO: CreateEnhancedColliderFromR3DModel: Successfully created collider with ',
+  //        Result.meshData.vertexCount, ' vertices');
 end;
 
 function GetScaleEnhancedCollider(scale: Single; const collider: TEnhancedCollider): TEnhancedCollider;
@@ -574,17 +574,17 @@ begin
 
   if not collider.isValid then
   begin
-    WriteLn('ERROR: GetScaleEnhancedCollider: Source collider is not valid');
+    // // Writeln('ERROR: GetScaleEnhancedCollider: Source collider is not valid');
     Exit;
   end;
 
   if collider.meshData.vertexCount = 0 then
   begin
-    WriteLn('ERROR: GetScaleEnhancedCollider: Source collider has no vertices');
+    // // Writeln('ERROR: GetScaleEnhancedCollider: Source collider has no vertices');
     Exit;
   end;
 
-  WriteLn('INFO: GetScaleEnhancedCollider: Scale = ', scale:0:3);
+  // // Writeln('INFO: GetScaleEnhancedCollider: Scale = ', scale:0:3);
 
   // Копируем структуру meshData
   Result.meshData.vertexCapacity := collider.meshData.vertexCount;
@@ -598,7 +598,7 @@ begin
 
   if (Result.meshData.vertices = nil) or (Result.meshData.indices = nil) then
   begin
-    WriteLn('ERROR: GetScaleEnhancedCollider: Failed to allocate memory');
+    // // Writeln('ERROR: GetScaleEnhancedCollider: Failed to allocate memory');
     if Result.meshData.vertices <> nil then FreeMem(Result.meshData.vertices);
     if Result.meshData.indices <> nil then FreeMem(Result.meshData.indices);
     Exit;
@@ -668,8 +668,8 @@ begin
   Result.radius := Vector3Distance(Result.boundingBox.min, Result.boundingBox.max) * 0.5;
   Result.isValid := True;
 
-  WriteLn('INFO: GetScaleEnhancedCollider: Created successfully with ',
-          Result.meshData.vertexCount, ' vertices');
+  // // Writeln('INFO: GetScaleEnhancedCollider: Created successfully with ',
+ //         Result.meshData.vertexCount, ' vertices');
 end;
 
 function EnhancedCollisionCheck(capsule: TR3D_Capsule; var movement: TVector3;
