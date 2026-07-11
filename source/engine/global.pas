@@ -26,6 +26,7 @@ var
   GameFont: TFont;
   ExpoTexture: TTexture;
   PlanetTexture: array[0..36] of TTexture;
+  TargetPlanet: Integer;
 
 procedure UnloadTextures;
 procedure LoadFontWithPreset(var font: TFont; const fontPath: PChar; preset: Integer);

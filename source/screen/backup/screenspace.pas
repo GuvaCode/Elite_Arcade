@@ -8,7 +8,7 @@ uses
   RayLib, RayMath, Classes, SysUtils,
   ScreenManager, SpaceEngine, SkyBox,
   DigestMath, r3d, Math, EliteUniverse,
-  uPlanet, uStation, uSpaceShip, uAiShips, uAsteroid, uMissle, radar, GameSounds, uRadio;
+  uPlanet, uStation, uSpaceShip, uAiShips, uAsteroid, uMissle, radar, GameSounds, uRadio, ScreenStation, uPlanetChart;
 
 type
   { TScreenSpace }
@@ -23,10 +23,16 @@ type
     FRadar: TRadar;
     Camera: TSpaceCamera;
     Station, Hermit: TSpaceStation;
+    DockTrigger, DockTriggerHermit: TStationDockTrigger;
     Planet: TPlanet;
-    FSpaceGenerated: Boolean;  // Флаг, чтобы генерировать космос только один раз
-    FInitDone: Boolean;        // Флаг однократной инициализации
+    FSpaceGenerated: Boolean;
+    FInitDone: Boolean;
+    FDockCooldown: Single;
+    FPoliceSpawnCooldown: Single;
     FRadioChatter: TRadioChatter;
+    FLastPlanetIndex: Integer;
+    FCameFromStation: Boolean;
+    FLastDockedStation: TSpaceStation;
   public
     procedure GenerateSpace(Cleaning: Boolean);
     procedure Init; override;
@@ -47,7 +53,7 @@ uses global;
 procedure TScreenSpace.GenerateSpace(Cleaning: Boolean);
 var
   StationClass: TStationClass;
-  i: Integer;
+  i, j: Integer;
   BoulderCount, AsteroidCount, FarAsteroidCount: Integer;
   Radius: Single;
   Angle: Single;
@@ -55,186 +61,167 @@ var
   YOffset: Single;
   Position: TVector3;
   FarAsteroidPos: TVector3;
+  StationDir: TVector3;
+  PlanetRadius: Single;
+  StationDist: Single;
+  SunDir: TVector3;
+  SunDist: Single;
 begin
- // // // Writeln('GenerateSpace called, Cleaning=', Cleaning, ', FSpaceGenerated=', FSpaceGenerated);
   SetFXVolume(10);
-  //Universe.SetCurrentPlanet(Universe.FindPlanetByName('ALAZA'));
-   Universe.SetCurrentPlanet(random(255));
-  // Защита от повторной генерации
+
+
   if FSpaceGenerated and not Cleaning then
-  begin
-  //  // // Writeln('Space already generated, skipping...');
     Exit;
-  end;
 
   if Cleaning then
   begin
-  //  // // Writeln('Clearing existing space objects...');
     if Assigned(Engine) then
       Engine.Clear;
     Station := nil;
     Hermit := nil;
+    DockTrigger := nil;
+    DockTriggerHermit := nil;
+    Planet := nil;
+    PlayerShip := nil;
+    FRadar := nil;
+    if Assigned(NebulaSkybox) then
+      FreeAndNil(NebulaSkybox);
+    if Assigned(FRadioChatter) then
+      FreeAndNil(FRadioChatter);
     FSpaceGenerated := False;
   end;
 
-  // Станции
+  // Planet at origin (reference point, like Oolite)
+  if Planet = nil then
+  begin
+    Planet := TPlanet.Create(Engine, Universe.GetCurrentPlanetIndex);
+    Planet.Position := Vector3Create(0, 0, 0);
+  end;
+
+  PlanetRadius := 120.0;
+
+  // Station: 2 * planet_radius from planet, random direction (like Oolite)
   if Station = nil then
   begin
-   // // // Writeln('Creating station...');
     case Universe.GetStationType(Universe.GetCurrentPlanetIndex) of
       stCoriolis: StationClass := stcCoriolis;
       stDodecahedron: StationClass := stcDodo;
       stIcosahedron: StationClass := stcIco;
     end;
     Station := TSpaceStation.Create(Engine, StationClass);
+    StationDist := 2.0 * PlanetRadius;
+    Angle := Random * 2 * PI;
+    PolarAngle := ArcCos(2 * Random - 1);
+    StationDir := Vector3Create(
+      Sin(PolarAngle) * Cos(Angle),
+      Cos(PolarAngle),
+      Sin(PolarAngle) * Sin(Angle)
+    );
+    Station.Position := Vector3Add(Planet.Position,
+      Vector3Scale(StationDir, StationDist));
+    Station.Update(0.016);
   end;
 
-  // Станция Hermit
-  {if Hermit = nil then
+  if DockTrigger = nil then
   begin
-    // // Writeln('Creating Hermit station and asteroids...');
+    DockTrigger := TStationDockTrigger.Create(Engine);
+    DockTrigger.Position := Station.Position;
+  end;
+
+  if Hermit = nil then
+  begin
     Hermit := TSpaceStation.Create(Engine, stcHermit);
-    Hermit.Position := Vector3Create(150, 50, 100);
-
-    // Генерируем булыжники вокруг Hermit
-   { BoulderCount := 40;
-    for i := 0 to BoulderCount - 1 do
+    Hermit.Position := Vector3Add(Planet.Position,
+      Vector3Scale(StationDir, -StationDist));
+    Hermit.Update(0.016);
+    if DockTriggerHermit = nil then
     begin
-      Radius := 15 + Random * 25;
-      Angle := Random * 2 * PI;
-      YOffset := (Random - 0.5) * 30;
-      Position := Vector3Create(
-        Hermit.Position.x + Cos(Angle) * Radius,
-        Hermit.Position.y + YOffset,
-        Hermit.Position.z + Sin(Angle) * Radius
-      );
-      TBoulder.Create(Engine, GetRandomValue(1, 9), Position);
+      DockTriggerHermit := TStationDockTrigger.Create(Engine);
+      DockTriggerHermit.Position := Hermit.Position;
+      DockTriggerHermit.SphereRadius := 3.0;
     end;
+  end;
 
-    // Генерируем астероиды вокруг Hermit
-    AsteroidCount := Random(2) + 1;
-    for i := 0 to AsteroidCount - 1 do
-    begin
-      Radius := 30 + Random * 50;
-      Angle := Random * 2 * PI;
-      YOffset := (Random - 0.5) * 50;
-      Position := Vector3Create(
-        Hermit.Position.x + Cos(Angle) * Radius,
-        Hermit.Position.y + YOffset,
-        Hermit.Position.z + Sin(Angle) * Radius
-      );
-      TAsteroid.Create(Engine, GetRandomValue(1, 15), Position);
-    end;
-
-    // Генерируем дальние астероиды
-    FarAsteroidCount := 30;
-    FarAsteroidPos := Vector3Create(0, 0, 0);
-
-    for i := 0 to FarAsteroidCount - 1 do
-    begin
-      Radius := 500 + Random * 2000;
-      Angle := Random * 2 * PI;
-      PolarAngle := ArcCos(2 * Random - 1);
-      Position := Vector3Create(
-        FarAsteroidPos.x + Radius * Sin(PolarAngle) * Cos(Angle),
-        FarAsteroidPos.y + Radius * Cos(PolarAngle),
-        FarAsteroidPos.z + Radius * Sin(PolarAngle) * Sin(Angle)
-      );
-      TAsteroid.Create(Engine, GetRandomValue(1, 15), Position);
-    end;}
-  end; }
-
-
-
-  // Небула
   if NebulaSkybox = nil then
   begin
-    //// // Writeln('Creating nebula skybox...');
     NebulaSkybox := TNebulaSkybox.Create(GetScreenWidth, GetScreenHeight);
     NebulaSkybox.SetNebulaIndex(Universe.GetCurrentPlanetIndex);
   end;
 
-  // Планета
-  if Planet = nil then
-  begin
-    //// // Writeln('Creating planet...');
-    Planet := TPlanet.Create(Engine, Universe.GetCurrentPlanetIndex);
-  end;
-
-  // Корабль игрока
   if PlayerShip = nil then
   begin
-    //// // Writeln('Creating player ship...');
     PlayerShip := TPlayerShip.Create(Engine, scCobraMk3);
     PlayerShip.TrailColor := BLUE;
     PlayerShip.LaserClass := lcMilitary;
     PlayerShip.MaxSpeed := 40;
-    PlayerShip.ShipType := Traider;
+    PlayerShip.ShipType := traider;
+    if Cleaning and Assigned(Station) then
+      PlayerShip.Position := Vector3Add(Station.Position,
+        Vector3Create(GetRandomValue(50, -50), GetRandomValue(25, -25), -500));  // игрок после прыжка
   end;
 
-  // Радар
   if FRadar = nil then
   begin
-    //// // Writeln('Creating radar...');
     FRadar := TRadar.Create(Engine);
     FRadar.SetPlayer(PlayerShip);
     FRadar.MaxRange := 100;
     FRadar.RadarSize := 240;
   end;
 
-  // AI корабли - создаем только если их нет
-  if Engine.Count < 30 then
+  if Engine.Count < 120 then
   begin
-    //// // Writeln('Creating AI ships...');
-    {for i := 0 to 9 do
-    begin
-      AI := TAiShip.Create(Engine, scViper);
-      AI.ShipType := Police;
-      AI.LaserColor := BLUE;
-      AI.LaserClass := lcMilitary;
-      AI.ClearPatrolPoints;
-      AI.Position := Vector3Create(GetRandomValue(10,100), GetRandomValue(10,100), GetRandomValue(10,100));
-      AI.AddPatrolPoint(Vector3Create(GetRandomValue(-150,150), GetRandomValue(-200,200), GetRandomValue(50,50)));
-      AI.AddPatrolPoint(Vector3Create(GetRandomValue(-100,100), GetRandomValue(-100,100), GetRandomValue(150,-150)));
-      AI.MaxSpeed := 25;
-      AI.ShipRaiting := Competent;
-    end;}
-    {
     for i := 0 to 9 do
-    begin
-      AI := TAiShip.Create(Engine, scAspMk2);
-      AI.ShipType := Pirate;
-      AI.LaserColor := RED;
-      AI.LaserClass := lcMilitary;
-      AI.ClearPatrolPoints;
-      AI.Position := Vector3Create(GetRandomValue(10,100), GetRandomValue(10,100), GetRandomValue(10,100));
-      AI.AddPatrolPoint(Vector3Create(GetRandomValue(-150,150), GetRandomValue(-200,200), GetRandomValue(50,50)));
-      AI.AddPatrolPoint(Vector3Create(GetRandomValue(-100,100), GetRandomValue(-100,100), GetRandomValue(150,-150)));
-      AI.MaxSpeed := 25;
-      AI.ShipRaiting := Dangerous;
-    end;
-   }
-    for i := 0 to 14 do
     begin
       AI := TAiShip.Create(Engine, scFerdelance);
       AI.ShipType := Traider;
       AI.LaserColor := GREEN;
       AI.LaserClass := lcMilitary;
       AI.ClearPatrolPoints;
-      AI.Position := Vector3Create(GetRandomValue(10,100), GetRandomValue(10,100), GetRandomValue(10,100));
-      AI.AddPatrolPoint(Vector3Create(GetRandomValue(-150,150), GetRandomValue(-200,200), GetRandomValue(50,50)));
-      AI.AddPatrolPoint(Vector3Create(GetRandomValue(-100,100), GetRandomValue(-100,100), GetRandomValue(150,-150)));
-      AI.MaxSpeed := 15;
+      AI.Position := Vector3Create(
+        Station.Position.x + GetRandomValue(-500, 500),
+        Station.Position.y + GetRandomValue(-500, 500),
+        Station.Position.z + GetRandomValue(-500, 500)
+      );
+      for j := 0 to 7 do
+        AI.AddPatrolPoint(Vector3Create(
+          Station.Position.x + GetRandomValue(-500, 500),
+          Station.Position.y + GetRandomValue(-500, 500),
+          Station.Position.z + GetRandomValue(-500, 500)
+        ));
+      AI.AddPatrolPoint(Station.ToPoint);
+
+      AI.JumpToPatrolPoint(GetRandomValue(0,7));
+      AI.MaxSpeed := 25;// todo
       AI.ShipRaiting := AboveAverage;
+    end;
+
+    for i := 0 to 2 do
+    begin
+      AI := TAiShip.Create(Engine, scViper);
+      AI.ShipType := Police;
+      AI.LaserColor := ColorCreate(128, 0, 255, 255);
+      AI.LaserClass := lcMilitary;
+      AI.ClearPatrolPoints;
+      AI.Position := Vector3Create(
+        Station.Position.x + GetRandomValue(-50, 50),
+        Station.Position.y + GetRandomValue(-25, 25),
+        Station.Position.z + GetRandomValue(-50, 50)
+      );
+      for j := 0 to 8 do
+        AI.AddPatrolPoint(Vector3Create(
+          Station.Position.x + GetRandomValue(-150, 150),
+          Station.Position.y + GetRandomValue(-150, 150),
+          Station.Position.z + GetRandomValue(-150, 150)
+        ));
+      AI.MaxSpeed := 25;// todo
+      AI.ShipRaiting := Competent;
     end;
   end;
 
-  // Радио-эфир
   if FRadioChatter = nil then
     FRadioChatter := TRadioChatter.Create('data/sound/radio/');
 
   FSpaceGenerated := True;
-  //// // Writeln('GenerateSpace completed. Engine count: ', Engine.Count);
 end;
 
 procedure TScreenSpace.Init;
@@ -243,8 +230,10 @@ begin
   FInitDone := False;
   FSpaceGenerated := False;
   FDebug := False;
-
-
+  FDockCooldown := 0.0;
+  FPoliceSpawnCooldown := 0.0;
+  FLastPlanetIndex := -1;
+  FCameFromStation := False;
 
   Engine := TSpaceEngine.Create;
 
@@ -254,17 +243,15 @@ begin
   Engine.MouseXInversion := False;
 
   Camera := TSpaceCamera.Create(True, 50);
- // DisableCursor();
   SetMousePosition(GetScreenWidth div 2, GetScreenHeight div 2);
-
+  //Universe.SetCurrentPlanet(GetRandomValue(0, GALAXY_SIZE -1));
   FInitDone := True;
   TraceLog(LOG_INFO,'TScreenSpace.Init completed');
-
 end;
 
 procedure TScreenSpace.Shutdown;
 begin
-   TraceLog(LOG_INFO,'TScreenSpace.Shutdown called');
+  TraceLog(LOG_INFO,'TScreenSpace.Shutdown called');
   if Assigned(FRadioChatter) then
     FreeAndNil(FRadioChatter);
   if Assigned(Engine) then
@@ -281,8 +268,14 @@ var
   actor: TSpaceActor;
   dist, bestDist: Single;
   nearestPos: TVector3;
+  ThreatCount, PoliceCount: Integer;
+  NearObject: Boolean;
+  ii: Integer;
 begin
   if not FInitDone then Exit;
+
+  if FDockCooldown > 0 then
+    FDockCooldown := FDockCooldown - MoveCount;
 
   if IsKeyReleased(KEY_R) then
   begin
@@ -299,6 +292,61 @@ begin
   if Assigned(PlayerShip) and IsKeyReleased(KEY_L) then
     PlayerShip.EnableLight := not PlayerShip.EnableLight;
 
+  if IsKeyReleased(KEY_TAB) then
+    ExitScreen(SCREEN_PLANETCHART);
+
+  if IsKeyReleased(KEY_G) then
+  begin
+    if TargetPlanet < 0 then
+    begin
+      PlaySound(NoSystem);
+    end
+    else
+    begin
+      NearObject := False;
+      for ii := 0 to Engine.Count - 1 do
+      begin
+        if (Engine.Items[ii] <> nil) and (Engine.Items[ii] <> PlayerShip) and
+           not Engine.Items[ii].IsDead and
+           (Vector3Distance(PlayerShip.Position, Engine.Items[ii].Position) < 100.0) then
+        begin
+          NearObject := True;
+          Break;
+        end;
+      end;
+      if NearObject then
+        PlaySound(HypAbort)
+      else if Universe.JumpToPlanet(TargetPlanet) then
+      begin
+        TargetPlanet := -1;
+        FLastPlanetIndex := Universe.GetCurrentPlanetIndex;
+        GenerateSpace(True);
+      end;
+    end;
+  end;
+
+  if (FDockCooldown <= 0) and Assigned(PlayerShip) then
+  begin
+    if Assigned(DockTrigger) and
+       (Vector3Distance(PlayerShip.Position, DockTrigger.Position) < DockTrigger.SphereRadius) then
+    begin
+      FDockCooldown := 1.0;
+      FCameFromStation := True;
+      FLastDockedStation := Station;
+      ExitScreen(SCREEN_STATION);
+      Exit;
+    end;
+    if Assigned(DockTriggerHermit) and
+       (Vector3Distance(PlayerShip.Position, DockTriggerHermit.Position) < DockTriggerHermit.SphereRadius) then
+    begin
+      FDockCooldown := 1.0;
+      FCameFromStation := True;
+      FLastDockedStation := Hermit;
+      ExitScreen(SCREEN_STATION);
+      Exit;
+    end;
+  end;
+
   if Assigned(NebulaSkybox) then
     NebulaSkybox.Update;
 
@@ -310,7 +358,46 @@ begin
     Engine.ApplyInputToShip(PlayerShip, 0.2);
   end;
 
-  // Обновление радио-эфира
+  if Assigned(Engine) and Assigned(Station) then
+  begin
+    FPoliceSpawnCooldown := FPoliceSpawnCooldown - MoveCount;
+    if FPoliceSpawnCooldown <= 0 then
+    begin
+      ThreatCount := 0;
+      PoliceCount := 0;
+      for i := 0 to Engine.Count - 1 do
+      begin
+        actor := Engine.Items[i];
+        if (actor = nil) or actor.IsDead then Continue;
+        if (actor.ShipType = Pirate) or (actor.ShipType = Wanted) then
+        begin
+          if Vector3Distance(actor.Position, Station.Position) < 200 then
+            Inc(ThreatCount);
+        end
+        else if actor.ShipType = Police then
+        begin
+          Inc(PoliceCount);
+          if (not actor.DoCollision) and (Vector3Distance(actor.Position, Station.Position) > 10.0) then
+            actor.DoCollision := True;
+        end;
+      end;
+
+      if (ThreatCount > 0) and (PoliceCount < ThreatCount) then
+      begin
+        AI := TAiShip.Create(Engine, scViper);
+        AI.ShipType := Police;
+        AI.LaserColor := ColorCreate(128, 0, 255, 255);
+        AI.LaserClass := lcMilitary;
+        AI.MaxSpeed := 25;
+        AI.ShipRaiting := Competent;
+        AI.AttackTarget(nil);
+        FPoliceSpawnCooldown := 3.0;
+      end
+      else
+        FPoliceSpawnCooldown := 2.0;
+    end;
+  end;
+
   if Assigned(FRadioChatter) and Assigned(PlayerShip) and Assigned(Engine) then
   begin
     bestDist := 100000.0;
@@ -373,9 +460,9 @@ begin
 
     BeginMode3D(Camera.Camera);
       if Assigned(PlayerShip) and PlayerShip.EnableLight then
-        R3D_DrawLightDebug(PlayerShip.Searchlight);  // вместо R3D_DrawLightShape
+        R3D_DrawLightDebug(PlayerShip.Searchlight);
       if Assigned(NebulaSkybox) then
-        R3D_DrawLightDebug(NebulaSkybox.SunLight);   // вместо R3D_DrawLightShape
+        R3D_DrawLightDebug(NebulaSkybox.SunLight);
     EndMode3D;
 
     DrawFPS(10, 10);
@@ -433,19 +520,32 @@ end;
 procedure TScreenSpace.Show;
 begin
   inherited Show;
-   TraceLog(LOG_INFO,'TScreenSpace.Show called');
+  HideCursor;
+  TraceLog(LOG_INFO,'TScreenSpace.Show called');
 
-  // Генерируем космос только один раз
   if not FSpaceGenerated then
     GenerateSpace(True)
+  else if (FLastPlanetIndex >= 0) and
+          (Universe.GetCurrentPlanetIndex <> FLastPlanetIndex) then
+    GenerateSpace(True)
   else
-     TraceLog(LOG_INFO,'Space already generated, skipping GenerateSpace');
+    TraceLog(LOG_INFO,'Space already generated, skipping GenerateSpace');
+
+  FLastPlanetIndex := Universe.GetCurrentPlanetIndex;
+
+  if FCameFromStation and Assigned(PlayerShip) and Assigned(FLastDockedStation) then
+  begin
+    PlayerShip.Position := Vector3Add(FLastDockedStation.DockSpavnPoint,
+      Vector3Create(0, 0, +4));
+    FCameFromStation := False;
+    FLastDockedStation := nil;
+  end;
 end;
 
 procedure TScreenSpace.Hide;
 begin
   inherited Hide;
-   TraceLog(LOG_INFO,'TScreenSpace.Hide called');
+  TraceLog(LOG_INFO,'TScreenSpace.Hide called');
 end;
 
 end.

@@ -159,15 +159,15 @@ type
      FActorIndex: Integer;        // Индекс актора
      FAlignToHorizon: Boolean;    // Флаг выравнивания к горизонту
      FColliderType: TColliderType;// Тип коллайдера
-      FDoCollision: Boolean;       // Флаг обработки столкновений
-      FEnhancedCollider: TEnhancedCollider;
-      FEnhancedModel: TModel;
-      FIsStatic: Boolean;          // Флаг статичности (неподвижный объект)
-      FIsTrigger: Boolean;         // Флаг триггера (объект не создает физической реакции)
-      FCollisionGroups: TCollisionGroups;    // Группы актора
-      FCollideWithGroups: TCollisionGroups;  // С какими группами коллизится
-      FLastCollisionTime: Single;  // Время последнего столкновения
-      FParentActor: TSpaceActor;   // Родитель (лазер не коллизится с родителем)
+     FDoCollision: Boolean;       // Флаг обработки столкновений
+     FEnhancedCollider: TEnhancedCollider;
+     FEnhancedModel: TModel;
+     FIsStatic: Boolean;          // Флаг статичности (неподвижный объект)
+     FIsTrigger: Boolean;         // Флаг триггера (объект не создает физической реакции)
+     FCollisionGroups: TCollisionGroups;    // Группы актора
+     FCollideWithGroups: TCollisionGroups;  // С какими группами коллизится
+     FLastCollisionTime: Single;  // Время последнего столкновения
+     FParentActor: TSpaceActor;   // Родитель (лазер не коллизится с родителем)
      FEngine: TSpaceEngine;       // Ссылка на движок
      FMaxSpeed: Single;           // Максимальная скорость
      FModel: TR3D_Model;
@@ -320,14 +320,14 @@ type
      property CapsuleHeight: Single read FCapsuleHeight write FCapsuleHeight;
      property CapsuleRadius: Single read FCapsuleRadius write FCapsuleRadius;
      property ShipType: TActorType read FActorType write FActorType;
-      property IsStatic: Boolean read FIsStatic write FIsStatic default False;
-      property IsTrigger: Boolean read FIsTrigger write FIsTrigger default False;
-      property CollisionGroups: TCollisionGroups read FCollisionGroups write FCollisionGroups;
-      property CollideWithGroups: TCollisionGroups read FCollideWithGroups write FCollideWithGroups;
+     property IsStatic: Boolean read FIsStatic write FIsStatic default False;
+     property IsTrigger: Boolean read FIsTrigger write FIsTrigger default False;
+     property CollisionGroups: TCollisionGroups read FCollisionGroups write FCollisionGroups;
+     property CollideWithGroups: TCollisionGroups read FCollideWithGroups write FCollideWithGroups;
 
-      property CapsuleVector: TCapsuleVector read FCapsuleVector write FCapsuleVector;
-      property RayIntersection: Integer read GetRayIntersection;
-      property ParentActor: TSpaceActor read FParentActor write FParentActor;
+     property CapsuleVector: TCapsuleVector read FCapsuleVector write FCapsuleVector;
+     property RayIntersection: Integer read GetRayIntersection;
+     property ParentActor: TSpaceActor read FParentActor write FParentActor;
     end;
 
 implementation
@@ -623,6 +623,11 @@ begin
       DrawLine3D(actor.Position, Vector3Add(actor.Position, actor.GetLeft), ColorCreate(255, 0, 0, 255));
       DrawLine3D(actor.Position, Vector3Add(actor.Position, actor.GetUp), ColorCreate(0, 255, 0, 255));
       DrawBoundingBox(actor.AABB, RED);
+
+
+
+
+
       // Отрисовка коллайдеров
       case actor.FColliderType of
         ctSphere:
@@ -683,85 +688,7 @@ begin
   EndMode3D;
 end;
 
-// Проверка столкновений между всеми акторами
-{procedure TSpaceEngine.Collision;
-var
-  i, j: Integer;
-begin
-  // Проверяем все пары акторов
-  for i := 0 to FActorList.Count - 1 do
-  begin
-    for j := i + 1 to FActorList.Count - 1 do
-    begin
-      // Проверяем только акторы с включенной коллизией
-      if (TSpaceActor(FActorList.Items[i]).DoCollision) and
-         (TSpaceActor(FActorList.Items[j]).DoCollision) then
-        TSpaceActor(FActorList.Items[i]).Collision(TSpaceActor(FActorList.Items[j]));
-    end;
-  end;
-end;}
-// Проверка столкновений между всеми акторами (улучшенная версия)
-{procedure TSpaceEngine.Collision;
-var
-  i, j: Integer;
-  actor1, actor2: TSpaceActor;
-  deltaPos: TVector3;
-  minDistSqr, distSqr: Single;
-  useBoundingSphere: Boolean;
-  actor1Radius, actor2Radius: Single;
-begin
-  for i := 0 to FActorList.Count - 2 do
-  begin
-    actor1 := TSpaceActor(FActorList[i]);
-    if actor1.IsDead or not actor1.DoCollision then Continue;
 
-    for j := i + 1 to FActorList.Count - 1 do
-    begin
-      actor2 := TSpaceActor(FActorList[j]);
-      if actor2.IsDead or not actor2.DoCollision then Continue;
-
-      // ========== БЫСТРАЯ ПРОВЕРКА ПО СФЕРАМ ==========
-      // Вычисляем радиус bounding sphere в зависимости от типа коллайдера
-      useBoundingSphere := True;
-
-      case actor1.ColliderType of
-        ctSphere: actor1Radius := actor1.SphereRadius * actor1.Scale;
-        ctCapsule: actor1Radius := actor1.CapsuleRadius * actor1.Scale + actor1.CapsuleHeight * actor1.Scale * 0.5;
-        ctMesh:
-          if actor1.EnhancedCollider.isValid then
-            actor1Radius := actor1.EnhancedCollider.radius * actor1.Scale
-          else
-            useBoundingSphere := False;
-      end;
-
-      case actor2.ColliderType of
-        ctSphere: actor2Radius := actor2.SphereRadius * actor2.Scale;
-        ctCapsule: actor2Radius := actor2.CapsuleRadius * actor2.Scale + actor2.CapsuleHeight * actor2.Scale * 0.5;
-        ctMesh:
-          if actor2.EnhancedCollider.isValid then
-            actor2Radius := actor2.EnhancedCollider.radius * actor2.Scale
-          else
-            useBoundingSphere := False;
-      end;
-
-      // Если оба коллайдера имеют bounding sphere - используем быструю проверку
-      if useBoundingSphere then
-      begin
-        deltaPos := Vector3Subtract(actor1.Position, actor2.Position);
-        minDistSqr := Sqr(actor1Radius + actor2Radius + 0.5); // Добавляем небольшой запас
-        distSqr := Vector3DotProduct(deltaPos, deltaPos); // Более эффективно, чем покомпонентно
-
-        // Если сферы не пересекаются - пропускаем детальную проверку
-        if distSqr > minDistSqr then
-          Continue;
-      end;
-
-      // ========== ДЕТАЛЬНАЯ ПРОВЕРКА КОЛЛИЗИИ ==========
-      // Вызываем Collision у actor1, который сам определит тип коллизии
-      actor1.Collision(actor2);
-    end;
-  end;
-end; }
 procedure TSpaceEngine.Collision;
 var
   i, j: Integer;
@@ -808,29 +735,7 @@ begin
   // Удаляем неактивные контакты
   FContactManager.Cleanup;
 end;
-{
- procedure TSpaceEngine.Collision;
-var
-  i, j: Integer;
-  actor1, actor2: TSpaceActor;
-begin
-  for i := 0 to FActorList.Count - 2 do
-  begin
-    actor1 := TSpaceActor(FActorList[i]);
-    if actor1.IsDead or not actor1.DoCollision then Continue;
 
-    for j := i + 1 to FActorList.Count - 1 do
-    begin
-      actor2 := TSpaceActor(FActorList[j]);
-      if actor2.IsDead or not actor2.DoCollision then Continue;
-
-
-
-      actor1.Collision(actor2);  // Этого достаточно, внутри будет вызван actor2.OnCollision
-    end;
-  end;
-end;
-}
 // Очистка всех акторов
 procedure TSpaceEngine.Clear;
 begin
@@ -996,49 +901,6 @@ begin
   end;
   }
 end;
-
-
-{ TSpaceActor }
-{
-procedure TSpaceActor.UpdateCollider;
-var
-  upVec: TVector3;
-  capsuleHeightV: Single;
-  transform : TMatrix;
-begin
-  case FColliderType of
-    ctSphere:
-      // Ничего не делаем
-      begin end;
-    ctCapsule:
-    begin
-      capsuleHeightV := FCapsuleHeight * 0.5;
-      if FCapsuleVector = cvForward then
-      upVec := GetForward else  upVec := GetUp;
-
-
-      FCapsule.start := Vector3Add(FPosition, Vector3Scale(upVec, -capsuleHeightV));
-      FCapsule.end_ := Vector3Add(FPosition, Vector3Scale(upVec, capsuleHeightV));
-      FCapsule.radius := FCapsuleRadius * FScale;
-    end;
-
-    ctMesh:
-    begin
-      // Для меша используем EnhancedCollider
-      if FEnhancedCollider.isValid then
-      begin
-        // Обновляем трансформацию
-
-        transform := MatrixMultiply(
-          QuaternionToMatrix(FRotation),
-          MatrixTranslate(FPosition.x, FPosition.y, FPosition.z)
-        );
-        transform := MatrixMultiply(MatrixScale(FScale, FScale, FScale), transform);
-        FModelTransform :=  transform;
-      end;
-    end;
-  end;
-end;}
 
 // Улучшенный UpdateCollider
 procedure TSpaceActor.UpdateCollider;
@@ -1774,211 +1636,14 @@ begin
   end;
   {$ENDIF}
 end;
-{
-procedure TSpaceActor.Update(const DeltaTime: Single);
-var
-  forwardSpeedMultipilier, autoSteerInput, targetVisualBank: single;
-  targetVelocity: TVector3;
-  transform: TMatrix;
-  clampedDeltaTime: Single;
-begin
-  // Защита от слишком больших значений DeltaTime
-  clampedDeltaTime := Min(DeltaTime, 0.033); // Максимум 33ms (30 FPS)
 
-  // Плавное сглаживание входных сигналов
-  FSmoothForward := SmoothDamp(FSmoothForward, InputForward, ThrottleResponse, clampedDeltaTime);
-  FSmoothLeft := SmoothDamp(FSmoothLeft, InputLeft, ThrottleResponse, clampedDeltaTime);
-  FSmoothUp := SmoothDamp(FSmoothUp, InputUp, ThrottleResponse, clampedDeltaTime);
-
-  // Ограничиваем значения, чтобы избежать резких скачков
-  FSmoothForward := Clamp(FSmoothForward, -1.0, 1.0);
-  FSmoothLeft := Clamp(FSmoothLeft, -1.0, 1.0);
-  FSmoothUp := Clamp(FSmoothUp, -1.0, 1.0);
-
-  // Flying in reverse should be slower
-  forwardSpeedMultipilier := IfThen(FSmoothForward > 0.0, 1.0, 0.33);
-
-  // Расчет целевой скорости
-  targetVelocity := Vector3Zero();
-  targetVelocity := Vector3Add(
-    targetVelocity,
-    Vector3Scale(GetForward(), MaxSpeed * forwardSpeedMultipilier * FSmoothForward)
-  );
-
-  targetVelocity := Vector3Add(
-    targetVelocity,
-    Vector3Scale(GetUp(), MaxSpeed * 0.5 * FSmoothUp)
-  );
-
-  targetVelocity := Vector3Add(
-    targetVelocity,
-    Vector3Scale(GetLeft(), MaxSpeed * 0.5 * FSmoothLeft)
-  );
-
-  // Плавное изменение скорости
-  FVelocity := SmoothDamp(FVelocity, targetVelocity, 2.5, clampedDeltaTime);
-
-  // Обновление позиции
-  FPosition := Vector3Add(FPosition, Vector3Scale(FVelocity, clampedDeltaTime));
-
-  // Вращения
-  FSmoothPitchDown := SmoothDamp(FSmoothPitchDown, InputPitchDown, TurnResponse, clampedDeltaTime);
-  FSmoothRollRight := SmoothDamp(FSmoothRollRight, InputRollRight, TurnResponse, clampedDeltaTime);
-  FSmoothYawLeft := SmoothDamp(FSmoothYawLeft, InputYawLeft, TurnResponse, clampedDeltaTime);
-
-  // Ограничиваем вращения
-  FSmoothPitchDown := Clamp(FSmoothPitchDown, -1.0, 1.0);
-  FSmoothRollRight := Clamp(FSmoothRollRight, -1.0, 1.0);
-  FSmoothYawLeft := Clamp(FSmoothYawLeft, -1.0, 1.0);
-
-  // Применяем вращения
-  RotateLocalEuler(Vector3Create(0, 0, 1), FSmoothRollRight * TurnRate * clampedDeltaTime);
-  RotateLocalEuler(Vector3Create(1, 0, 0), FSmoothPitchDown * TurnRate * clampedDeltaTime);
-  RotateLocalEuler(Vector3Create(0, 1, 0), FSmoothYawLeft * TurnRate * clampedDeltaTime);
-
-  // Auto-roll to align to horizon
-  if (FAlignToHorizon) and (abs(GetForward().y) < 0.8) then
-  begin
-    autoSteerInput := GetRight().y;
-    RotateLocalEuler(Vector3Create(0, 0, 1), autoSteerInput * TurnRate * 0.5 * clampedDeltaTime);
-  end;
-
-  // Visual bank effect
-  targetVisualBank := (-30 * DEG2RAD * FSmoothYawLeft) + (-15 * DEG2RAD * FSmoothLeft);
-  FVisualBank := SmoothDamp(FVisualBank, targetVisualBank, 10, clampedDeltaTime);
-  FVisualRotation := QuaternionMultiply(FRotation, QuaternionFromAxisAngle(Vector3Create(0, 0, 1), FVisualBank));
-
-  // Sync model transform
-  transform := MatrixTranslate(FPosition.x, FPosition.y, FPosition.z);
-  transform := MatrixMultiply(QuaternionToMatrix(FVisualRotation), transform);
-  transform := MatrixMultiply(MatrixScale(Scale, Scale, Scale), transform);
-  FModelTransform := transform;
-
-  // Update ray
-  FRay.direction := GetForward;
-  FRay.position := Position;
-
-  // Update collider
-  UpdateCollider;
-end;
-}
-{
-procedure TSpaceActor.Update(const DeltaTime: Single);
-var
-  forwardSpeedMultipilier, autoSteerInput, targetVisualBank: single;
-  targetVelocity: TVector3;
-  transform: TMatrix;
-  targetSpeed: Single;
-  acceleration: Single;
-  i: Integer;
-  other: TSpaceActor;
-  movement, correctedMovement: TVector3;
-begin
-  // Сначала обновляем текущую скорость на основе ввода
-  targetSpeed := FMaxSpeed * Abs(InputForward); // Целевая скорость зависит от ввода
-
-
-  acceleration := FThrottleResponse * DeltaTime; // Скорость изменения скорости
-
-  if InputForward > 0 then
-  begin
-    // Разгон вперед
-    FCurrentSpeed := Min(FCurrentSpeed + acceleration * targetSpeed, targetSpeed);
-  end
-  else if InputForward < 0 then
-  begin
-    // Торможение или движение назад
-    FCurrentSpeed := Max(FCurrentSpeed - acceleration * targetSpeed, -targetSpeed * 0.33);
-  end
-  else
-  begin
-    // Плавное замедление при отсутствии ввода
-    FCurrentSpeed := SmoothDamp(FCurrentSpeed, 0, 5.0, DeltaTime);
-  end;
-
-  //Теперь рассчитываем движение с учетом текущей скорости
-  forwardSpeedMultipilier := ifthen(FCurrentSpeed > 0.0, 1.0, 0.33);
-
-  // Плавность управления (оставляем без изменений)
-  FSmoothForward := SmoothDamp(FSmoothForward, InputForward, ThrottleResponse, DeltaTime);
-  FSmoothLeft := SmoothDamp(FSmoothLeft, InputLeft, ThrottleResponse, DeltaTime);
-  FSmoothUp := SmoothDamp(FSmoothUp, InputUp, ThrottleResponse, DeltaTime);
-
-  // Рассчитываем целевую скорость
-  targetVelocity := Vector3Zero();
-  targetVelocity := Vector3Add(
-    targetVelocity,
-    Vector3Scale(GetForward(), FCurrentSpeed * forwardSpeedMultipilier)
-  );
-
-  targetVelocity := Vector3Add(
-    targetVelocity,
-    Vector3Scale(GetUp(), FMaxSpeed * {0.5} 0.2 * FSmoothUp)
-  );
-
-  targetVelocity := Vector3Add(
-    targetVelocity,
-    Vector3Scale(GetLeft(), FMaxSpeed *{ 0.5} 0.2 * FSmoothLeft)
-  );
-
-  // Обновляем скорость с учетом инерции
-  FVelocity := SmoothDamp(FVelocity, targetVelocity, 2.5, DeltaTime);
-
-  // Сохраняем предполагаемое движение
-  movement := Vector3Scale(FVelocity, DeltaTime);
-
-  // Обновляем позицию (предварительно)
-  FPosition := Vector3Add(FPosition, movement);
-
-  // Обработка вращения
-  FSmoothPitchDown := SmoothDamp(FSmoothPitchDown, InputPitchDown, TurnResponse, DeltaTime);
-  FSmoothRollRight := SmoothDamp(FSmoothRollRight, InputRollRight, TurnResponse, DeltaTime);
-  FSmoothYawLeft := SmoothDamp(FSmoothYawLeft, InputYawLeft, TurnResponse, DeltaTime);
-
-  // Применение вращения
-  RotateLocalEuler(Vector3Create(0, 0, 1), FSmoothRollRight * TurnRate * DeltaTime);
-  RotateLocalEuler(Vector3Create(1, 0, 0), FSmoothPitchDown * TurnRate * DeltaTime);
-  RotateLocalEuler(Vector3Create(0, 1, 0), FSmoothYawLeft * TurnRate * DeltaTime);
-
-  // Автоматическое выравнивание к горизонту
-  if (FAlignToHorizon) and (abs(GetForward().y) < 0.8) then
-  begin
-    autoSteerInput := GetRight().y;
-    RotateLocalEuler(Vector3Create(0, 0, 1), autoSteerInput * TurnRate * 0.5 * DeltaTime);
-  end;
-
-  // Визуальный крен при поворотах
-  targetVisualBank := (-30 * DEG2RAD * FSmoothYawLeft) + (-15 * DEG2RAD * FSmoothLeft);
-  FVisualBank := SmoothDamp(FVisualBank, targetVisualBank, 10, DeltaTime);
-  FVisualRotation := QuaternionMultiply(FRotation, QuaternionFromAxisAngle(Vector3Create(0, 0, 1), FVisualBank));
-
-  // Обновление коллайдера
-  UpdateCollider;
-
-  // Обновление матрицы трансформации модели
-  transform := MatrixTranslate(FPosition.x, FPosition.y, FPosition.z);
-  transform := MatrixMultiply(QuaternionToMatrix(FVisualRotation), transform);
-  transform := MatrixMultiply(MatrixScale(Scale, Scale, Scale), transform);
-  FModelTransform := transform;
-
-  // Обновление луча (для проверки пересечений)
-  FRay.direction := GetForward;
-  FRay.position := Position;
-end;
-}
 // Отрисовка актора
 procedure TSpaceActor.Render;
 
 begin
   if not FVisible then Exit;
-
-
-
   if (FModel.meshCount > 0) then
     R3D_DrawModelPro(FModel, FModelTransform);
-
-
-
 end;
 
 // Функция для получения общего радиуса (для broad phase)
@@ -2195,19 +1860,6 @@ begin
   end;
 end;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 // ========== TContactManager ==========
 constructor TContactManager.Create;
 begin
@@ -2294,8 +1946,12 @@ begin
         FContacts[i].Active := False;
         Continue;
       end;
-      FContacts[i].ActorA.OnCollisionStay(FContacts[i].ActorB);
+       if (FContacts[i].ActorA = nil) or FContacts[i].ActorA.IsDead or
+         (FContacts[i].ActorB = nil) or FContacts[i].ActorB.IsDead then
+     begin
+       FContacts[i].ActorA.OnCollisionStay(FContacts[i].ActorB);
       FContacts[i].ActorB.OnCollisionStay(FContacts[i].ActorA);
+     end;
     end;
   end;
 end;

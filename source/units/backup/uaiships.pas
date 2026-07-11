@@ -15,9 +15,13 @@ const
   AVOID_RADIUS       = 50.0;
   AVOID_COS_THRESHOLD = 0.3; // ~72 градусов
   LASER_SPEED        = 70.0;
+  DOCK_MIN_DISTANCE  = 30.0;
+  DOCK_WAIT_MIN      = 60.0;
+  DOCK_WAIT_MAX      = 180.0;
+  UNDOCK_DISTANCE    = 15.0;
 
 type
-  TAiState = (asPatrol, asChase, asAttack, asFlee, asReturn);
+  TAiState = (asPatrol, asChase, asAttack, asFlee, asReturn, asDocking, asDocked, asUndocking);
 
   TAiShip = class(TSpaceShip)
   private
@@ -38,6 +42,11 @@ type
     FProvoked: Boolean;
     FPatrolPoints: array of TVector3;
     FPatrolIndex: Integer;
+    FTargetStation: TSpaceActor;
+    FRespawnTimer: Single;
+    FIsDocked: Boolean;
+    FDockPhase: Integer;
+    FDockWaitTimer: Single;
 
     procedure PriorityUpdate(DeltaTime: Single);
 
@@ -46,6 +55,9 @@ type
     procedure DoAttack(DeltaTime: Single);
     procedure DoFlee(DeltaTime: Single);
     procedure DoReturn(DeltaTime: Single);
+    procedure DoDocking(DeltaTime: Single);
+    procedure DoUndocking(DeltaTime: Single);
+    function IsStationAreaClear: Boolean;
 
     function FindBestTarget: TSpaceActor;
     function FindNearestStation: TSpaceActor;
@@ -104,6 +116,11 @@ begin
   FDesiredUp := 0;
   FLastShotTime := 0;
   FVerticalDir := IfThen(Random < 0.5, 1.0, -1.0);
+  FTargetStation := nil;
+  FRespawnTimer := 0;
+  FIsDocked := False;
+  FDockPhase := 0;
+  FDockWaitTimer := 0;
 
   case ShipRaiting of
     Elite:        begin FShootDelay := 0.20; FShootThreshold := 3.0; end;
@@ -185,6 +202,30 @@ begin
     begin
       dist := Vector3Distance(Position, Engine.Items[i].Position);
       if dist < bestDist then begin bestDist := dist; Result := Engine.Items[i]; end;
+    end;
+  end;
+end;
+
+function TAiShip.IsStationAreaClear: Boolean;
+var
+  i: Integer;
+  actor: TSpaceActor;
+  dist: Single;
+begin
+  Result := True;
+  if Engine = nil then Exit;
+  for i := 0 to Engine.Count - 1 do
+  begin
+    actor := Engine.Items[i];
+    if (actor = nil) or (actor = Self) or not (actor is TAiShip) then Continue;
+    if TAiShip(actor).FAiState in [asDocking, asUndocking] then
+    begin
+      dist := Vector3Distance(Position, actor.Position);
+      if dist < DOCK_MIN_DISTANCE then
+      begin
+        Result := False;
+        Exit;
+      end;
     end;
   end;
 end;
@@ -348,10 +389,23 @@ begin
   dist := Vector3Distance(Position, targetPoint);
   if dist < 20.0 then
   begin
-    if Length(FPatrolPoints) > 1 then
-      FPatrolIndex := (FPatrolIndex + 1) mod Length(FPatrolPoints)
+    if Length(FPatrolPoints) >= 1 then
+    begin
+      FPatrolIndex := (FPatrolIndex + 1) mod Length(FPatrolPoints);
+      // Дошли до последней точки — стыкуемся
+      if FPatrolIndex = 0 then
+      begin
+        FTargetStation := FindNearestStation;
+        if (FTargetStation <> nil) and IsStationAreaClear then
+        begin
+          FDockPhase := 0;
+          FAiState := asDocking;
+          Exit;
+        end;
+      end;
+    end
     else
-      FPatrolCenter := Position; // Обновляем центр для новой случайной точки
+      FPatrolCenter := Position;
   end;
 
   SteerTowards(targetPoint, DeltaTime, 0.3);
@@ -573,6 +627,109 @@ begin
   ApplyInputs;
 end;
 
+procedure TAiShip.DoDocking(DeltaTime: Single);
+var
+  dist, angle: Single;
+  dockPoint, toPoint: TVector3;
+begin
+  AlignToHorizon := False;
+
+  if FTargetStation = nil then
+  begin
+    FAiState := asPatrol;
+    Exit;
+  end;
+
+  dockPoint := TSpaceStation(FTargetStation).DockSpavnPoint;
+  toPoint := TSpaceStation(FTargetStation).ToPoint;
+
+  if FDockPhase = 0 then
+  begin
+    dist := Vector3Distance(Position, toPoint);
+    if dist < 2.0 then
+    begin
+      FDockPhase := 1;
+      DoCollision := False;
+      Exit;
+    end;
+    FDesiredForward := 0.7;
+    SteerTowards(toPoint, DeltaTime, 0.3);
+    AvoidObstacles;
+    ApplyInputs;
+  end
+  else
+  begin
+    dist := Vector3Distance(Position, dockPoint);
+    if dist < 1.0 then
+    begin
+      FIsDocked := True;
+      FDockWaitTimer := DOCK_WAIT_MIN + Random * (DOCK_WAIT_MAX - DOCK_WAIT_MIN);
+      FAiState := asDocked;
+      Visible := False;
+      DoCollision := False;
+      FDesiredForward := 0;
+      Velocity := Vector3Zero();
+      InputForward := 0;
+      InputLeft := 0;
+      InputUp := 0;
+      Exit;
+    end;
+
+    angle := AngleTo(dockPoint);
+
+    if angle > 5.0 then
+    begin
+
+      FDesiredForward := 0.5;
+      SteerTowards(dockPoint, DeltaTime, 0.5);
+    end
+    else
+    begin
+      FDesiredForward := 0.3;
+      InputYawLeft := 0;
+      InputPitchDown := 0;
+    end;
+
+    ApplyInputs;
+  end;
+end;
+
+procedure TAiShip.DoUndocking(DeltaTime: Single);
+var
+  toPoint, dockPoint: TVector3;
+  dist, distSpawn: Single;
+begin
+  AlignToHorizon := False;
+
+  if FTargetStation = nil then
+  begin
+    FAiState := asPatrol;
+    Exit;
+  end;
+
+  dockPoint := TSpaceStation(FTargetStation).DockSpavnPoint;
+  distSpawn := Vector3Distance(Position, dockPoint);
+  if (not DoCollision) and (distSpawn > 3.0) then
+    DoCollision := True;
+
+  toPoint := TSpaceStation(FTargetStation).ToPoint;
+  dist := Vector3Distance(Position, toPoint);
+
+  if dist < 2.0 then
+  begin
+    FAiState := asPatrol;
+    FPatrolCenter := Position;
+    FTargetStation := nil;
+    FDockPhase := 0;
+    Exit;
+  end;
+
+  FDesiredForward := 0.8;
+  SteerTowards(toPoint, DeltaTime, 0.3);
+  AvoidObstacles;
+  ApplyInputs;
+end;
+
 { === Priority Update === }
 
 procedure TAiShip.PriorityUpdate(DeltaTime: Single);
@@ -601,6 +758,9 @@ begin
     asAttack: stateStr := 'ATTACK';
     asFlee:   stateStr := 'FLEE';
     asReturn: stateStr := 'RETURN';
+    asDocking: stateStr := 'DOCKING';
+    asDocked: stateStr := 'DOCKED';
+    asUndocking: stateStr := 'UNDOCKING';
   end;
 
   if FTarget <> nil then
@@ -608,17 +768,20 @@ begin
       [Vector3Distance(Position, FTarget.Position)])
   else
     targetName := ' [NoTarget]';
-
+ {
   TraceLog(LOG_INFO, PChar(Format('AI %s%s Pos:(%.0f,%.0f,%.0f) HP:%.0f/%.0f Yaw:%.2f Fwd:%.2f',
     [stateStr, targetName, Position.x, Position.y, Position.z,
      HullHealth, ShieldHealth, InputYawLeft, InputForward])));
-
+   }
   case FAiState of
     asPatrol: DoPatrol(DeltaTime);
     asChase:  DoChase(DeltaTime);
     asAttack: DoAttack(DeltaTime);
     asFlee:   DoFlee(DeltaTime);
     asReturn: DoReturn(DeltaTime);
+    asDocking: DoDocking(DeltaTime);
+    asDocked: ; // handled in Update
+    asUndocking: DoUndocking(DeltaTime);
   end;
 end;
 
@@ -626,6 +789,40 @@ end;
 
 procedure TAiShip.Update(const DeltaTime: Single);
 begin
+  // Ожидание на станции после стыковки
+  if FIsDocked then
+  begin
+    FDockWaitTimer := FDockWaitTimer - DeltaTime;
+    if FDockWaitTimer <= 0 then
+    begin
+      if IsStationAreaClear then
+      begin
+        FIsDocked := False;
+        Visible := True;
+        DoCollision := False;
+        if FTargetStation <> nil then
+        begin
+          Position := TSpaceStation(FTargetStation).DockSpavnPoint;
+          FRotation := TSpaceStation(FTargetStation).Rotation;
+          Velocity := Vector3Zero();
+          FDesiredForward := 0;
+          FDesiredRight := 0;
+          FDesiredUp := 0;
+          InputForward := 0;
+          InputLeft := 0;
+          InputUp := 0;
+          InputRollRight := 0;
+          InputPitchDown := 0;
+          InputYawLeft := 0;
+        end;
+        FAiState := asUndocking;
+      end
+      else
+        FDockWaitTimer := 5.0;
+    end;
+    Exit;
+  end;
+
   if IsDead or IsDying then
   begin
     InputForward := 0; InputLeft := 0; InputUp := 0;

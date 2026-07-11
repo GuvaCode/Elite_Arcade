@@ -11,7 +11,7 @@ const
   MAX_LASER_SOUND = 10;
   MAX_HIT_SOUND = 10;
 
-  SoundFiles: array[0..8] of string = (
+  SoundFiles: array[0..10] of string = (
     'data/sound/bgs-m_fx_engineup1.ogg',
     'data/sound/bgs-m_fx_enginedown1.ogg',
     'data/sound/bgs-m_ambi_engine1.ogg',
@@ -20,7 +20,9 @@ const
     'data/sound/bgs-c_laserhits.ogg',
     'data/sound/bgs-c_energylow.ogg',
     'data/sound/bgs-c_cloak_fail.ogg',
-    'data/sound/bgs-c_warning.ogg'
+    'data/sound/bgs-c_warning.ogg',
+    'data/sound/bgs-c_hyp_abort.ogg',
+    'data/sound/bgs-c_nosystem.ogg'
   );
 
 var
@@ -32,6 +34,8 @@ var
   EnergyLow: TSound;
   LaserOverheat: TSound;
   Warning: TSound;
+  HypAbort: TSound;
+  NoSystem: TSound;
   FXSoundVolume: Single;
 
 procedure LoadAllSounds;
@@ -44,7 +48,7 @@ procedure LoadAllSounds;
 var
   i: Integer;
 begin
-  for i := 0 to 8 do
+  for i := 0 to 10 do
   begin
     case i of
       0: EngineSound[0] := LoadSound(PChar(SoundFiles[i]));
@@ -56,6 +60,8 @@ begin
       6: EnergyLow := LoadSound(PChar(SoundFiles[i]));
       7: LaserOverheat := LoadSound(PChar(SoundFiles[i]));
       8: Warning := LoadSound(PChar(SoundFiles[i]));
+      9: HypAbort := LoadSound(PChar(SoundFiles[i]));
+     10: NoSystem := LoadSound(PChar(SoundFiles[i]));
     end;
   end;
 
@@ -80,6 +86,8 @@ begin
   UnloadSound(EnergyLow);
   UnloadSound(LaserOverheat);
   UnloadSound(Warning);
+  UnloadSound(HypAbort);
+  UnloadSound(NoSystem);
 end;
 
 procedure SetFXVolume(Volume: Integer);
@@ -101,6 +109,8 @@ begin
   SetSoundVolume(EnergyLow, vol);
   SetSoundVolume(LaserOverheat, vol);
   SetSoundVolume(Warning, vol);
+  SetSoundVolume(HypAbort, vol);
+  SetSoundVolume(NoSystem, vol);
 end;
 
 initialization

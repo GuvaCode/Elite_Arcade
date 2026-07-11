@@ -8,7 +8,7 @@ uses
   {$IFDEF UNIX}
   CThreads,
   {$ENDIF}
-  Classes, SysUtils, CustApp, RayLib, ScreenManager, ScreenSpace, SpaceEngine,
+  Classes, SysUtils, CustApp, RayLib, ScreenManager, ScreenSpace, uPlanetChart, ScreenStation, SpaceEngine,
   r3d, Dust, debugmenu, uPlanet, enhanced, uStation, particles,
   uSpaceShip, SkyBox, DigestMath, global, ScreenLoader, ModelManager,
   EliteUniverse, SoundManager, uAsteroid, uAiShips, uMissle, Radar, GameSounds, GameGraphics;
@@ -55,6 +55,8 @@ begin
   //FScreenManager.Add(Tgamescreen_mainmenu, SCREEN_MAINMENU);
   FScreenManager.Add(TScreenLoader, SCREEN_LOAD);
   FScreenManager.Add(TScreenSpace, SCREEN_SPACE);
+  FScreenManager.Add(TScreenStation, SCREEN_STATION);
+  FScreenManager.Add(TScreenChart, SCREEN_PLANETCHART);
   FScreenManager.ShowScreen(SCREEN_LOAD); //Show Screen
 
 

@@ -15,11 +15,20 @@ type
 
   TStationClass = (stcCoriolis, stcHermit, stcDodo, stcIco);
 
+  { TStationDockTrigger — невидимая сфера-триггер внутри станции }
+  TStationDockTrigger = class(TSpaceActor)
+  public
+    constructor Create(const AParent: TSpaceEngine); reintroduce;
+  end;
+
   { TSpaceStation }
   TSpaceStation = class(TSpaceActor)
   private
     FImpacts: array[0..MAX_IMPACTS-1] of TLaserImpact;  // Пул эффектов
     FStationClass: TStationClass;
+    FStationDockSpavnPoint, FStationToPoint: TVector3;
+    FDebugSphere: TR3D_Mesh;
+    FDebugMaterial: TR3D_Material;
     function GetFreeImpact: TLaserImpact;  // Получить свободный эффект
   public
     procedure OnCollision(const Actor: TSpaceActor); override;
@@ -27,6 +36,8 @@ type
     destructor Destroy; override;
     procedure Update(const DeltaTime: Single); override;
     procedure Render; override;
+    property DockSpavnPoint: TVector3 read FStationDockSpavnPoint;
+    property ToPoint: TVector3 read FStationToPoint;
   end;
 
 implementation
@@ -92,30 +103,31 @@ begin
   case StationClass of
     stcCoriolis:
       begin
-        LoadModelFromFile('data/models/stations/coriolis.glb', true);
+        LoadModelFromFile('data/models/stations/coriolis.glb',
+        'data/models/stations/coriolis_collider.glb');
        // EnhancedCollider :=CreateEnhancedColliderFromModel(EnhancedModel);// := ;
       end;
 
     stcHermit:
       begin
-        LoadModelFromFile('data/models/stations/hermit.glb', true);
-        //'data/models/stations/hermit_collider.glb');
+        LoadModelFromFile('data/models/stations/hermit.glb',
+        'data/models/stations/hermit_collider.glb');
        // ActorModel := StationHermit;
        // EnhancedModel := HermitCollider;
       end;
 
     stcDodo:
       begin
-        LoadModelFromFile('data/models/stations/dodo.glb', true);
-       // 'data/models/stations/dodo_collider.glb');
+        LoadModelFromFile('data/models/stations/dodo.glb',
+        'data/models/stations/dodo_collider.glb');
        // ActorModel := StationDodo;
        // EnhancedModel := DodoCollider;
       end;
 
     stcIco:
       begin
-       LoadModelFromFile('data/models/stations/ico.glb', true);
-       // 'data/models/stations/ico_collider.glb');
+       LoadModelFromFile('data/models/stations/ico.glb',
+        'data/models/stations/ico_collider.glb');
       //  ActorModel := StationIco;
        // EnhancedModel := IcoCollider;
       end;
@@ -128,6 +140,9 @@ begin
   if StationClass = stcHermit then
     Position := Vector3Create(50, 50, 50) else
     Position := Vector3Create(0, 0, 50);
+
+
+
 
   DoCollision := TRUE;
   AlignToHorizon := False;
@@ -172,6 +187,13 @@ begin
     FImpacts[i].ParticleColor := WHITE;
   //  FImpacts[i].Active := False;  // Изначально неактивны
   end;
+
+
+
+  FDebugSphere := R3D_GenMeshSphere(0.5, 64, 64);
+  FDebugMaterial := R3D_GetDefaultMaterial();
+
+
 end;
 
 destructor TSpaceStation.Destroy;
@@ -223,6 +245,12 @@ begin
   // Обновляем все активные эффекты
   for i := 0 to MAX_IMPACTS - 1 do
     FImpacts[i].Update(DeltaTime);
+
+  // Точки для AI с учётом поворота станции
+  FStationDockSpavnPoint := Vector3Add(Position,
+    Vector3RotateByQuaternion(Vector3Create(0, 0, 5), Rotation));
+  FStationToPoint := Vector3Add(Position,
+    Vector3RotateByQuaternion(Vector3Create(0, 0, 25), Rotation));
 end;
 
 procedure TSpaceStation.Render;
@@ -233,6 +261,23 @@ begin
   // Рендерим все активные эффекты
   for i := 0 to MAX_IMPACTS - 1 do
     FImpacts[i].Draw();
+
+  // для дебага
+  R3D_DrawMesh(FDebugSphere, FDebugMaterial, FStationDockSpavnPoint, 1.0);
+  R3D_DrawMesh(FDebugSphere, FDebugMaterial, FStationToPoint, 1.0);
+end;
+
+{ TStationDockTrigger }
+
+constructor TStationDockTrigger.Create(const AParent: TSpaceEngine);
+begin
+  inherited Create(AParent);
+  ColliderType := ctSphere;
+  SphereRadius := 5.5;
+  IsTrigger := True;
+  IsStatic := True;
+  DoCollision := False;
+  Visible := False;
 end;
 
 end.

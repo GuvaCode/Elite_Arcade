@@ -7,7 +7,7 @@ interface
 uses
   SysUtils, Math,
   raylib,
-  r3d, global,
+  r3d, global, GameGraphics,
   raymath;
 
 const
@@ -193,8 +193,12 @@ begin
 end;
 
 procedure TNebulaSkybox.UpdateUniforms;
+var
+  SkyEnergy: Single;
 begin
   if FShader = nil then Exit;
+
+  SkyEnergy := Graphics.SkyEnergy;
 
   // Обновляем uniform-переменные туманностей
   R3D_SetSkyShaderUniform(FShader, 'uNebulaColor1', @FLayers[1].Color);
@@ -205,6 +209,7 @@ begin
   R3D_SetSkyShaderUniform(FShader, 'u_resolution', @FResolution);
   R3D_SetSkyShaderUniform(FShader, 'u_seed', @FSeed);
   R3D_SetSkyShaderUniform(FShader, 'uSunDirection', @FSunDirection);
+  R3D_SetSkyShaderUniform(FShader, 'uSkyEnergy', @SkyEnergy);
 
   // Uniform-переменные планеты
   R3D_SetSkyShaderUniform(FShader, 'uPlanetType', @FPlanetType);
@@ -226,14 +231,18 @@ begin
   FAmbientCustom := R3D_GenAmbientMap(FSkyCustom, R3D_AMBIENT_ILLUMINATION or R3D_AMBIENT_REFLECTION);
 
   FBackGrounds.color := SKYBLUE;
-  FBackGrounds.energy := 1.0;
+  FBackGrounds.energy := Graphics.SkyEnergy;
+  FBackGrounds.skyBlur := Graphics.SkyBlur;
   FAmbients.color := DARKGRAY;
-  FAmbients.energy := 1.0;
+  FAmbients.energy := Graphics.AmbientEnergy;
   FAmbients.map := FAmbientCustom;
   FBackGrounds.sky := FSkyCustom;
 
   R3D_ENVIRONMENT_SET('background.sky', FSkyCustom);
+  R3D_ENVIRONMENT_SET('background.energy', Graphics.SkyEnergy);
+  R3D_ENVIRONMENT_SET('background.skyBlur', Graphics.SkyBlur);
   R3D_ENVIRONMENT_SET('ambient.map', FAmbientCustom);
+  R3D_ENVIRONMENT_SET('ambient.energy', Graphics.AmbientEnergy);
 end;
 
 procedure TNebulaSkybox.SetNebulaIndex(NebulaIndex: integer);
@@ -274,7 +283,7 @@ begin
 
   R3D_SetLightDirection(FLight, FSunDirection);
   R3D_EnableLight(FLight);
-  R3D_SetLightEnergy(FLight, 0.1);
+  R3D_SetLightEnergy(FLight, 1.0);
   R3D_SetLightColorLinear(FLight, FSunColor);
 
 
@@ -313,6 +322,9 @@ end;
 
 procedure TNebulaSkybox.Update;
 begin
+  FBackGrounds.energy := Graphics.SkyEnergy;
+  FBackGrounds.skyBlur := Graphics.SkyBlur;
+  FAmbients.energy := Graphics.AmbientEnergy;
   R3D_ENVIRONMENT_SET('background', FBackGrounds);
   R3D_ENVIRONMENT_SET('ambient', FAmbients);
 end;

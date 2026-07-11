@@ -59,6 +59,11 @@ type
     { Туман }
     FFogEnabled: Boolean;
 
+    { Скайбокс — яркость неба и ambient-освещения }
+    FSkyEnergy: Single;           // Множитель яркости скайбокса [0.1–5.0]
+    FAmbientEnergy: Single;       // Множитель яркости ambient-карты [0.1–5.0]
+    FSkyBlur: Single;             // Размытие скайбокса [0.0–1.0]
+
     function ClampContrast(V: Single): Single;
   public
     constructor Create;
@@ -96,6 +101,10 @@ type
 
     property DoFEnabled: Boolean read FDoFEnabled write FDoFEnabled;
     property FogEnabled: Boolean read FFogEnabled write FFogEnabled;
+
+    property SkyEnergy: Single read FSkyEnergy write FSkyEnergy;
+    property AmbientEnergy: Single read FAmbientEnergy write FAmbientEnergy;
+    property SkyBlur: Single read FSkyBlur write FSkyBlur;
   end;
 
 var
@@ -111,7 +120,7 @@ begin
   inherited Create;
 
   FAAMode := R3D_ANTI_ALIASING_MODE_SMAA;
-  FAAPreset := R3D_ANTI_ALIASING_PRESET_ULTRA;
+  FAAPreset := R3D_ANTI_ALIASING_PRESET_MEDIUM;//R3D_ANTI_ALIASING_PRESET_ULTRA;
   FTextureFilter := TEXTURE_FILTER_TRILINEAR;
   FTextureWrap := TEXTURE_WRAP_CLAMP;
   FUpscaleMode := R3D_UPSCALE_BICUBIC;
@@ -119,14 +128,14 @@ begin
   FColorSpace := R3D_COLORSPACE_SRGB;
 
   FBloomEnabled := True;
-  FBloomIntensity := 0.3;
+  FBloomIntensity := 0.4;
   FBloomThreshold := 0.0;
 
   FTonemapMode := R3D_TONEMAP_ACES;//R3D_TONEMAP_LINEAR;
-  FTonemapExposure := 3.0;
+  FTonemapExposure := 1.0;
   FTonemapWhite := 1.0;
 
-  FBrightness := 1.5;
+  FBrightness := 1.0;
   FContrast := 1.0;
   FSaturation := 1.0;
 
@@ -140,6 +149,10 @@ begin
 
   FDoFEnabled := False;
   FFogEnabled := False;
+
+  FSkyEnergy := 1.0;
+  FAmbientEnergy := 1.0;
+  FSkyBlur := 0.0;
 end;
 
 function TGameGraphics.ClampContrast(V: Single): Single;
@@ -157,6 +170,7 @@ var
   env: PR3D_Environment;
   bloomMode: TR3D_Bloom;
 begin
+
   R3D_SetAntiAliasingMode(FAAMode);
   R3D_SetAntiAliasingPreset(FAAPreset);
   R3D_SetTextureFilter(FTextureFilter);
@@ -176,8 +190,8 @@ begin
   env^.bloom.mode := bloomMode;
   env^.bloom.intensity := FBloomIntensity;
   env^.bloom.threshold := FBloomThreshold;
-//  env^.bloom.levels := 0.5;
- // env^.bloom.softThreshold := 0.5;
+ // env^.bloom.levels := 0.5;
+//  env^.bloom.softThreshold := 0.5;
  // env^.bloom.filterRadius := 1.0;
 
   env^.tonemap.mode := FTonemapMode;
@@ -192,24 +206,20 @@ begin
   env^.ssao.intensity := FSSAOIntensity;
   env^.ssil.enabled := False;
   env^.ssgi.enabled := False;
- // R3D_ENVIRONMENT_SET('ssgi.intensity', 1.0);
   env^.ssr.enabled := FSSREnabled;
 
-
-
- {
   if FAutoExposureEnabled then
     env^.autoExposure.minEV := FAutoExposureMinEV
   else
     env^.autoExposure.minEV := -1.0;
   env^.autoExposure.maxEV := FAutoExposureMaxEV;
- }
- { if FDoFEnabled then
+
+  if FDoFEnabled then
     env^.dof.mode := R3D_DOF_ENABLED
   else
     env^.dof.mode := R3D_DOF_DISABLED;
 
-  if FFogEnabled then
+ if FFogEnabled then
     env^.fog.mode := R3D_FOG_LINEAR
   else
     env^.fog.mode := R3D_FOG_DISABLED;
@@ -218,7 +228,11 @@ begin
   env^.fog.end_ := 200.0;
   env^.fog.density := 0.02;
 
-  env^.volumetricFog.enabled := False; }
+  env^.volumetricFog.enabled := False;
+
+  env^.background.energy := FSkyEnergy;
+  env^.ambient.energy := FAmbientEnergy;
+  env^.background.skyBlur := FSkyBlur;
 end;
 
 procedure TGameGraphics.SaveToFile(const APath: string);
@@ -270,6 +284,11 @@ begin
 
     node := root.Add('fog');
     node.Add('enabled', FFogEnabled);
+
+    node := root.Add('skybox');
+    node.Add('skyEnergy', FSkyEnergy);
+    node.Add('ambientEnergy', FAmbientEnergy);
+    node.Add('skyBlur', FSkyBlur);
 
     ForceDirectories(ExtractFilePath(APath));
     root.SaveToFile(APath);
@@ -359,6 +378,14 @@ begin
     node := root.Find('fog');
     if node <> nil then
       if node.Find('enabled') <> nil then FFogEnabled := node.Find('enabled').AsBoolean;
+
+    node := root.Find('skybox');
+    if node <> nil then
+    begin
+      if node.Find('skyEnergy') <> nil then FSkyEnergy := node.Find('skyEnergy').AsNumber;
+      if node.Find('ambientEnergy') <> nil then FAmbientEnergy := node.Find('ambientEnergy').AsNumber;
+      if node.Find('skyBlur') <> nil then FSkyBlur := node.Find('skyBlur').AsNumber;
+    end;
 
     Apply;
   finally

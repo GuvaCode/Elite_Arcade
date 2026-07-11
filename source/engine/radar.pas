@@ -150,7 +150,8 @@ begin
   for i := 0 to FEngine.Count - 1 do
   begin
     actor := TSpaceActor(FEngine.Items[i]);
-    if (actor = nil) or (actor = FPlayer) or not IsRadarVisibleType(actor.ShipType) then
+    if (actor = nil) or (actor = FPlayer) or not actor.Visible or
+       not IsRadarVisibleType(actor.ShipType) then
       Continue;
     relativePos := Vector3Subtract(actor.Position, FPlayer.Position);
     if Vector3Length(relativePos) <= FMaxRange then
@@ -163,7 +164,8 @@ begin
   for i := 0 to FEngine.Count - 1 do
   begin
     actor := TSpaceActor(FEngine.Items[i]);
-    if (actor = nil) or (actor = FPlayer) or not IsRadarVisibleType(actor.ShipType) then
+    if (actor = nil) or (actor = FPlayer) or not actor.Visible or
+       not IsRadarVisibleType(actor.ShipType) then
       Continue;
 
     relativePos := Vector3Subtract(actor.Position, FPlayer.Position);
