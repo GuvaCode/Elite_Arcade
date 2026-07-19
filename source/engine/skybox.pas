@@ -159,6 +159,13 @@ begin
   if FAmbientCustom.irradiance <> 0 then
     R3D_UnloadAmbientMap(FAmbientCustom);
 
+  if FShader <> nil then
+  begin
+    R3D_UnloadSkyShader(FShader);
+    FShader := nil;
+  end;
+
+  R3D_DestroyLight(FLight);
   R3D_UnloadCubemap(FSkyCustom);
 
   for I := 1 to 4 do

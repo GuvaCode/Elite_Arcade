@@ -7,8 +7,7 @@
       <Unit>
         <Filename Value="fplite.lpr"/>
         <IsPartOfProject Value="True"/>
-        <EditorIndex Value="9"/>
-        <TopLine Value="40"/>
+        <EditorIndex Value="1"/>
         <CursorPos X="33" Y="52"/>
         <UsageCount Value="200"/>
         <Loaded Value="True"/>
@@ -17,8 +16,8 @@
         <Filename Value="screen/screenspace.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="ScreenSpace"/>
-        <TopLine Value="174"/>
-        <CursorPos X="26" Y="72"/>
+        <IsVisibleTab Value="True"/>
+        <EditorIndex Value="2"/>
         <UsageCount Value="200"/>
         <Loaded Value="True"/>
       </Unit>
@@ -26,9 +25,9 @@
         <Filename Value="engine/spaceengine.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="SpaceEngine"/>
-        <EditorIndex Value="12"/>
-        <TopLine Value="1956"/>
-        <CursorPos X="41" Y="1968"/>
+        <EditorIndex Value="9"/>
+        <TopLine Value="1857"/>
+        <CursorPos X="5" Y="1860"/>
         <UsageCount Value="200"/>
         <Loaded Value="True"/>
       </Unit>
@@ -37,6 +36,16 @@
         <IsPartOfProject Value="True"/>
         <EditorIndex Value="-1"/>
         <UsageCount Value="200"/>
+      </Unit>
+      <Unit>
+        <Filename Value="engine/hudbars.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UsageCount Value="22"/>
+      </Unit>
+      <Unit>
+        <Filename Value="engine/rearviewcamera.pas"/>
+        <IsPartOfProject Value="True"/>
+        <UsageCount Value="20"/>
       </Unit>
       <Unit>
         <Filename Value="engine/dust.pas"/>
@@ -51,15 +60,15 @@
         <Filename Value="engine/uradio.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="uRadio"/>
-        <UsageCount Value="57"/>
+        <UsageCount Value="110"/>
       </Unit>
       <Unit>
         <Filename Value="engine/GameSounds.pas"/>
         <IsPartOfProject Value="True"/>
-        <EditorIndex Value="10"/>
-        <TopLine Value="64"/>
-        <CursorPos X="19" Y="94"/>
-        <UsageCount Value="57"/>
+        <EditorIndex Value="7"/>
+        <TopLine Value="85"/>
+        <CursorPos X="3" Y="97"/>
+        <UsageCount Value="110"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -68,12 +77,12 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="122"/>
         <CursorPos X="22" Y="154"/>
-        <UsageCount Value="56"/>
+        <UsageCount Value="109"/>
       </Unit>
       <Unit>
         <Filename Value="units/uExhaust.pas"/>
         <IsPartOfProject Value="True"/>
-        <UsageCount Value="55"/>
+        <UsageCount Value="108"/>
       </Unit>
       <Unit>
         <Filename Value="engine/debugmenu.pas"/>
@@ -86,9 +95,9 @@
         <Filename Value="units/uplanet.pas"/>
         <IsPartOfProject Value="True"/>
         <UnitName Value="uPlanet"/>
-        <EditorIndex Value="1"/>
-        <TopLine Value="190"/>
-        <CursorPos X="3" Y="217"/>
+        <EditorIndex Value="4"/>
+        <TopLine Value="59"/>
+        <CursorPos X="27" Y="71"/>
         <UsageCount Value="200"/>
         <Loaded Value="True"/>
       </Unit>
@@ -97,8 +106,8 @@
         <IsPartOfProject Value="True"/>
         <UnitName Value="Enhanced"/>
         <EditorIndex Value="-1"/>
-        <TopLine Value="641"/>
-        <CursorPos X="16" Y="671"/>
+        <TopLine Value="155"/>
+        <CursorPos X="51" Y="185"/>
         <UsageCount Value="200"/>
       </Unit>
       <Unit>
@@ -113,28 +122,25 @@
       <Unit>
         <Filename Value="extra/uStationTrade.pas"/>
         <IsPartOfProject Value="True"/>
-        <EditorIndex Value="3"/>
-        <TopLine Value="8"/>
-        <CursorPos X="38" Y="50"/>
-        <UsageCount Value="30"/>
+        <TopLine Value="20"/>
+        <CursorPos X="31" Y="50"/>
+        <UsageCount Value="83"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="extra/uPlanetChart.pas"/>
         <IsPartOfProject Value="True"/>
-        <EditorIndex Value="4"/>
+        <EditorIndex Value="-1"/>
         <TopLine Value="365"/>
         <CursorPos X="14" Y="392"/>
-        <UsageCount Value="29"/>
-        <Loaded Value="True"/>
+        <UsageCount Value="82"/>
       </Unit>
       <Unit>
         <Filename Value="units/ustation.pas"/>
         <UnitName Value="uStation"/>
-        <IsVisibleTab Value="True"/>
-        <EditorIndex Value="5"/>
-        <TopLine Value="247"/>
-        <CursorPos X="90" Y="259"/>
+        <EditorIndex Value="3"/>
+        <TopLine Value="232"/>
+        <CursorPos X="22" Y="257"/>
         <UsageCount Value="200"/>
         <Loaded Value="True"/>
       </Unit>
@@ -144,14 +150,13 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="6"/>
         <CursorPos X="13" Y="6"/>
-        <UsageCount Value="203"/>
+        <UsageCount Value="199"/>
       </Unit>
       <Unit>
         <Filename Value="units/uspaceship.pas"/>
         <UnitName Value="uSpaceShip"/>
-        <EditorIndex Value="13"/>
-        <TopLine Value="947"/>
-        <CursorPos X="39" Y="977"/>
+        <EditorIndex Value="10"/>
+        <CursorPos X="48" Y="110"/>
         <UsageCount Value="200"/>
         <Loaded Value="True"/>
       </Unit>
@@ -161,7 +166,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="257"/>
         <CursorPos X="31" Y="262"/>
-        <UsageCount Value="200"/>
+        <UsageCount Value="196"/>
       </Unit>
       <Unit>
         <Filename Value="extra/digestmath.pas"/>
@@ -169,27 +174,25 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="18"/>
         <CursorPos X="60" Y="28"/>
-        <UsageCount Value="200"/>
+        <UsageCount Value="196"/>
       </Unit>
       <Unit>
         <Filename Value="engine/global.pas"/>
         <EditorIndex Value="-1"/>
-        <UsageCount Value="200"/>
+        <UsageCount Value="196"/>
       </Unit>
       <Unit>
         <Filename Value="screen/screenloader.pas"/>
         <UnitName Value="ScreenLoader"/>
         <EditorIndex Value="-1"/>
-        <TopLine Value="156"/>
-        <CursorPos X="20" Y="169"/>
-        <UsageCount Value="199"/>
+        <TopLine Value="19"/>
+        <UsageCount Value="196"/>
       </Unit>
       <Unit>
         <Filename Value="units/ulaser.pas"/>
         <UnitName Value="uLaser"/>
-        <EditorIndex Value="14"/>
-        <TopLine Value="170"/>
-        <CursorPos X="74" Y="200"/>
+        <EditorIndex Value="11"/>
+        <TopLine Value="58"/>
         <UsageCount Value="200"/>
         <Loaded Value="True"/>
       </Unit>
@@ -199,16 +202,15 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="523"/>
         <CursorPos X="47" Y="529"/>
-        <UsageCount Value="199"/>
+        <UsageCount Value="195"/>
       </Unit>
       <Unit>
         <Filename Value="engine/eliteuniverse.pas"/>
         <UnitName Value="EliteUniverse"/>
-        <EditorIndex Value="6"/>
-        <TopLine Value="1374"/>
-        <CursorPos X="43" Y="1374"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="127"/>
+        <CursorPos X="27" Y="127"/>
         <UsageCount Value="201"/>
-        <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="engine/soundmanager.pas"/>
@@ -216,7 +218,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="13"/>
         <CursorPos X="13" Y="15"/>
-        <UsageCount Value="199"/>
+        <UsageCount Value="195"/>
       </Unit>
       <Unit>
         <Filename Value="units/uasteroid.pas"/>
@@ -224,16 +226,15 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="120"/>
         <CursorPos X="92" Y="120"/>
-        <UsageCount Value="200"/>
+        <UsageCount Value="196"/>
       </Unit>
       <Unit>
         <Filename Value="units/uaiships.pas"/>
         <UnitName Value="uAiShips"/>
-        <EditorIndex Value="8"/>
-        <TopLine Value="200"/>
-        <CursorPos X="89" Y="218"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="43"/>
+        <CursorPos X="29" Y="39"/>
         <UsageCount Value="200"/>
-        <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="units/umissle.pas"/>
@@ -241,22 +242,23 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="37"/>
         <CursorPos X="12" Y="15"/>
-        <UsageCount Value="199"/>
+        <UsageCount Value="195"/>
       </Unit>
       <Unit>
         <Filename Value="engine/radar.pas"/>
         <UnitName Value="Radar"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="243"/>
-        <CursorPos X="33" Y="281"/>
-        <UsageCount Value="152"/>
+        <EditorIndex Value="5"/>
+        <TopLine Value="471"/>
+        <CursorPos X="86" Y="538"/>
+        <UsageCount Value="148"/>
+        <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="extra/modelutils.pas"/>
         <UnitName Value="ModelUtils"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="33" Y="18"/>
-        <UsageCount Value="149"/>
+        <UsageCount Value="145"/>
       </Unit>
       <Unit>
         <Filename Value="engine/spaceengine.camera.pas"/>
@@ -264,97 +266,90 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="73"/>
         <CursorPos X="35" Y="86"/>
-        <UsageCount Value="93"/>
+        <UsageCount Value="89"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz/source/raylib.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="2294"/>
         <CursorPos X="50" Y="2324"/>
-        <UsageCount Value="93"/>
+        <UsageCount Value="89"/>
       </Unit>
       <Unit>
         <Filename Value="engine/collider.pas"/>
         <UnitName Value="Collider"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="58" Y="404"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="4"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz/source/raymath.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="219"/>
         <CursorPos X="23" Y="230"/>
-        <UsageCount Value="66"/>
+        <UsageCount Value="62"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz/source/extras/r3d.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="178"/>
         <CursorPos X="37" Y="179"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="6"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz/source/raylib.inc"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="3" Y="2"/>
-        <UsageCount Value="35"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../ray4laz/source/rlgl.pas"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="463"/>
-        <CursorPos X="24" Y="464"/>
-        <UsageCount Value="3"/>
+        <UsageCount Value="31"/>
       </Unit>
       <Unit>
         <Filename Value="/usr/share/fpcsrc/3.2.2/rtl/inc/objpas.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="306"/>
         <CursorPos X="9" Y="325"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="6"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="45"/>
         <CursorPos X="42" Y="56"/>
-        <UsageCount Value="96"/>
+        <UsageCount Value="92"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_draw.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="339"/>
         <CursorPos X="37" Y="380"/>
-        <UsageCount Value="4"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_core.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="98"/>
         <CursorPos X="18" Y="102"/>
-        <UsageCount Value="4"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_material.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="40"/>
         <CursorPos X="13" Y="46"/>
-        <UsageCount Value="37"/>
+        <UsageCount Value="33"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_environment.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="264"/>
         <CursorPos X="52" Y="284"/>
-        <UsageCount Value="18"/>
+        <UsageCount Value="14"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_lighting.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="728"/>
         <CursorPos X="74" Y="758"/>
-        <UsageCount Value="32"/>
+        <UsageCount Value="28"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/examples/transparency/r3d_transparency.lpr"/>
@@ -362,43 +357,42 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="20"/>
         <CursorPos X="57" Y="28"/>
-        <UsageCount Value="2"/>
+        <UsageCount Value="8"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_mesh.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="28"/>
         <CursorPos X="23" Y="48"/>
-        <UsageCount Value="7"/>
+        <UsageCount Value="3"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_model.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="23"/>
         <CursorPos Y="25"/>
-        <UsageCount Value="35"/>
+        <UsageCount Value="31"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_mesh_data.inc"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="11" Y="19"/>
-        <UsageCount Value="5"/>
+        <UsageCount Value="1"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_kinematics.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="127"/>
         <CursorPos X="24" Y="127"/>
-        <UsageCount Value="4"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="engine/skybox.pas"/>
         <UnitName Value="SkyBox"/>
-        <EditorIndex Value="7"/>
-        <TopLine Value="228"/>
-        <CursorPos X="68" Y="251"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="235"/>
+        <CursorPos X="6" Y="251"/>
         <UsageCount Value="100"/>
-        <Loaded Value="True"/>
       </Unit>
       <Unit>
         <Filename Value="engine/particles.pas"/>
@@ -406,36 +400,20 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="451"/>
         <CursorPos X="53" Y="474"/>
-        <UsageCount Value="93"/>
+        <UsageCount Value="89"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz/source/colors.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="85"/>
         <CursorPos X="10" Y="104"/>
-        <UsageCount Value="21"/>
+        <UsageCount Value="17"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_ambient_map.inc"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="34" Y="36"/>
-        <UsageCount Value="8"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../../.cache/.fr-LPW9M3/NewELITE-main/source/units/uaiships.pas"/>
-        <UnitName Value="uAiShips"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="613"/>
-        <CursorPos X="57" Y="632"/>
-        <UsageCount Value="3"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../../.cache/.fr-8JGTN3/NewELITE-main/source/engine/spaceengine.pas"/>
-        <UnitName Value="SpaceEngine"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="2109"/>
-        <CursorPos X="5" Y="2134"/>
-        <UsageCount Value="3"/>
+        <UsageCount Value="4"/>
       </Unit>
       <Unit>
         <Filename Value="../../../.cache/.fr-R60AN3/NewELITE-main/source/units/uaiships.pas"/>
@@ -443,15 +421,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="508"/>
         <CursorPos X="11" Y="664"/>
-        <UsageCount Value="4"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../../.cache/.fr-YC8TN3/NewELITE-main/source/units/uaiships.pas"/>
-        <UnitName Value="uAiShips"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="566"/>
-        <CursorPos X="14" Y="578"/>
-        <UsageCount Value="3"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="../../../.cache/.fr-LKL9M3/NewELITE-main/source/units/uaiships.pas"/>
@@ -459,7 +429,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="650"/>
         <CursorPos X="13" Y="664"/>
-        <UsageCount Value="4"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="../../../.cache/.fr-Z31ON3/NewELITE-main/source/units/uaiships.pas"/>
@@ -467,55 +437,55 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="253"/>
         <CursorPos X="31" Y="144"/>
-        <UsageCount Value="4"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_environment_helpers.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="317"/>
         <CursorPos X="44" Y="332"/>
-        <UsageCount Value="7"/>
+        <UsageCount Value="3"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_screen_shader.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="150"/>
         <CursorPos X="33" Y="177"/>
-        <UsageCount Value="4"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_frustum.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="90"/>
         <CursorPos X="31" Y="109"/>
-        <UsageCount Value="4"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_importer.inc"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="23" Y="20"/>
-        <UsageCount Value="5"/>
+        <UsageCount Value="1"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_instance.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="180"/>
         <CursorPos X="89" Y="190"/>
-        <UsageCount Value="5"/>
+        <UsageCount Value="1"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_material_helpers.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="33"/>
         <CursorPos X="22" Y="54"/>
-        <UsageCount Value="7"/>
+        <UsageCount Value="3"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_shape.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="60"/>
         <CursorPos X="17" Y="61"/>
-        <UsageCount Value="4"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="modelmanager.pas"/>
@@ -523,21 +493,21 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="584"/>
         <CursorPos Y="594"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="6"/>
       </Unit>
       <Unit>
         <Filename Value="../uaiships.pas"/>
         <UnitName Value="uAiShips"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="74" Y="8"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="6"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_vertex.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="95"/>
         <CursorPos X="73" Y="115"/>
-        <UsageCount Value="21"/>
+        <UsageCount Value="17"/>
       </Unit>
       <Unit>
         <Filename Value="../../../0Project/source/units/uspaceship.pas"/>
@@ -545,7 +515,7 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="642"/>
         <CursorPos X="3" Y="621"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="6"/>
       </Unit>
       <Unit>
         <Filename Value="../../../fpcupdeluxe/fpcsrc/packages/fcl-base/src/custapp.pp"/>
@@ -553,41 +523,14 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="316"/>
         <CursorPos X="3" Y="319"/>
-        <UsageCount Value="2"/>
+        <UsageCount Value="8"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_visibility.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="42"/>
         <CursorPos X="34" Y="61"/>
-        <UsageCount Value="4"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../../.cache/.fr-07BNP3/NewELITE-main/source/engine/spaceengine.pas"/>
-        <UnitName Value="SpaceEngine"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="2176"/>
-        <CursorPos X="5" Y="2196"/>
-        <UsageCount Value="3"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../../.cache/.fr-Q3YFP3/NewELITE-main/source/engine/spaceengine.pas"/>
-        <UnitName Value="SpaceEngine"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="2126"/>
-        <CursorPos X="5" Y="2146"/>
-        <UsageCount Value="3"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../ray4laz_r3d/source/r3d_camera.inc"/>
-        <EditorIndex Value="-1"/>
-        <CursorPos X="2" Y="23"/>
-        <UsageCount Value="3"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../ray4laz_r3d/source/r3d_pack.inc"/>
-        <EditorIndex Value="-1"/>
-        <UsageCount Value="3"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="../enhanced.pas"/>
@@ -595,70 +538,48 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="547"/>
         <CursorPos X="13" Y="562"/>
-        <UsageCount Value="8"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../ray4laz_r3d/examples/multiview/r3d_multiview.lpr"/>
-        <UnitName Value="Multiview"/>
-        <EditorIndex Value="-1"/>
-        <CursorPos X="25" Y="83"/>
-        <UsageCount Value="3"/>
-      </Unit>
-      <Unit>
-        <Filename Value="../../ray4laz_r3d/source/r3d_cubemap.inc"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="40"/>
-        <CursorPos X="58" Y="2"/>
-        <UsageCount Value="3"/>
+        <UsageCount Value="4"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_probe.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="197"/>
         <CursorPos X="39" Y="218"/>
-        <UsageCount Value="21"/>
-      </Unit>
-      <Unit>
-        <Filename Value="/usr/share/fpcsrc/3.2.2/packages/rtl-generics/src/generics.collections.pas"/>
-        <UnitName Value="Generics.Collections"/>
-        <EditorIndex Value="-1"/>
-        <TopLine Value="129"/>
-        <CursorPos X="52" Y="144"/>
-        <UsageCount Value="3"/>
+        <UsageCount Value="17"/>
       </Unit>
       <Unit>
         <Filename Value="../../../.lazarus/onlinepackagemanager/packages/Ray4Laz/source/raymath.pas"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="155"/>
         <CursorPos X="25" Y="180"/>
-        <UsageCount Value="10"/>
+        <UsageCount Value="6"/>
       </Unit>
       <Unit>
         <Filename Value="../../ray4laz_r3d/source/r3d_color.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="27"/>
         <CursorPos X="38" Y="41"/>
-        <UsageCount Value="7"/>
+        <UsageCount Value="3"/>
       </Unit>
       <Unit>
         <Filename Value="../../../Загрузки/UnRecord-main/lcl_uses/AccStreamPlayer/accstreamplayer.pas"/>
         <UnitName Value="AccStreamPLayer"/>
         <EditorIndex Value="-1"/>
-        <UsageCount Value="6"/>
+        <UsageCount Value="2"/>
       </Unit>
       <Unit>
         <Filename Value="../../../Загрузки/UnRecord-main/lcl_uses/AccStreamPlayer/aacplayer.pas"/>
         <UnitName Value="AACPlayer"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="86" Y="6"/>
-        <UsageCount Value="6"/>
+        <UsageCount Value="2"/>
       </Unit>
       <Unit>
         <Filename Value="../../../../.lazarus/onlinepackagemanager/packages/Ray4Laz/source/raylib.pas"/>
-        <EditorIndex Value="11"/>
-        <TopLine Value="1153"/>
-        <CursorPos X="24" Y="1168"/>
-        <UsageCount Value="28"/>
+        <EditorIndex Value="8"/>
+        <TopLine Value="2232"/>
+        <CursorPos X="24" Y="2255"/>
+        <UsageCount Value="56"/>
         <Loaded Value="True"/>
       </Unit>
       <Unit>
@@ -666,206 +587,218 @@
         <EditorIndex Value="-1"/>
         <TopLine Value="65"/>
         <CursorPos X="86" Y="80"/>
-        <UsageCount Value="14"/>
+        <UsageCount Value="10"/>
       </Unit>
       <Unit>
         <Filename Value="../../../../.cache/.fr-KW23R3/NewELITE-main/source/fplite.lpr"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="41"/>
         <CursorPos Y="48"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="4"/>
       </Unit>
       <Unit>
         <Filename Value="../../../ray4laz_r3d/source/r3d_core.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="36"/>
         <CursorPos X="36" Y="49"/>
-        <UsageCount Value="11"/>
+        <UsageCount Value="7"/>
       </Unit>
       <Unit>
         <Filename Value="../../../ray4laz_r3d/examples/skybox/r3d_skybox.lpr"/>
         <UnitName Value="SkyboxExample"/>
         <EditorIndex Value="-1"/>
         <CursorPos X="56" Y="104"/>
-        <UsageCount Value="9"/>
+        <UsageCount Value="5"/>
       </Unit>
       <Unit>
         <Filename Value="../../../NewELITE-main/source/fplite.lpr"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="39"/>
         <CursorPos X="46" Y="52"/>
-        <UsageCount Value="13"/>
+        <UsageCount Value="9"/>
       </Unit>
       <Unit>
         <Filename Value="../../../Elite_Arcade/source/fplite.lpr"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="34"/>
         <CursorPos X="36" Y="44"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="4"/>
       </Unit>
       <Unit>
         <Filename Value="../../../../.cache/.fr-5G6YR3/NewELITE-main/source/fplite.lpr"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="38"/>
         <CursorPos Y="47"/>
-        <UsageCount Value="12"/>
+        <UsageCount Value="8"/>
       </Unit>
       <Unit>
         <Filename Value="../../../ray4laz_r3d/source/r3d.pas"/>
         <EditorIndex Value="-1"/>
-        <TopLine Value="40"/>
-        <UsageCount Value="9"/>
+        <TopLine Value="46"/>
+        <UsageCount Value="11"/>
       </Unit>
       <Unit>
         <Filename Value="../../../ray4laz_r3d/source/r3d_lighting.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="299"/>
         <CursorPos X="11" Y="314"/>
-        <UsageCount Value="18"/>
+        <UsageCount Value="14"/>
       </Unit>
       <Unit>
         <Filename Value="../../../ray4laz_r3d/source/r3d_probe.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="259"/>
         <CursorPos X="75" Y="289"/>
-        <UsageCount Value="8"/>
+        <UsageCount Value="4"/>
       </Unit>
       <Unit>
         <Filename Value="screen/screenstation.pas"/>
         <UnitName Value="ScreenStation"/>
-        <EditorIndex Value="2"/>
-        <TopLine Value="62"/>
-        <CursorPos X="14" Y="84"/>
-        <UsageCount Value="14"/>
-        <Loaded Value="True"/>
+        <EditorIndex Value="-1"/>
+        <CursorPos X="19" Y="19"/>
+        <UsageCount Value="35"/>
       </Unit>
       <Unit>
         <Filename Value="../../../ray4laz_r3d/source/r3d_material.inc"/>
         <EditorIndex Value="-1"/>
         <TopLine Value="176"/>
         <CursorPos X="3" Y="179"/>
-        <UsageCount Value="16"/>
+        <UsageCount Value="12"/>
+      </Unit>
+      <Unit>
+        <Filename Value="units/uHyperjump.pas"/>
+        <EditorIndex Value="6"/>
+        <TopLine Value="85"/>
+        <CursorPos X="4" Y="115"/>
+        <UsageCount Value="36"/>
+        <Loaded Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="../../../ray4laz_r3d/source/r3d_importer.inc"/>
+        <EditorIndex Value="-1"/>
+        <TopLine Value="72"/>
+        <CursorPos X="28" Y="82"/>
+        <UsageCount Value="11"/>
       </Unit>
     </Units>
     <JumpHistory HistoryIndex="29">
       <Position>
-        <Filename Value="extra/uPlanetChart.pas"/>
-        <Caret Line="439" Column="16" TopLine="427"/>
-      </Position>
-      <Position>
-        <Filename Value="extra/uPlanetChart.pas"/>
-        <Caret Line="227" Column="41"/>
-      </Position>
-      <Position>
-        <Filename Value="../../../../.lazarus/onlinepackagemanager/packages/Ray4Laz/source/raylib.pas"/>
-      </Position>
-      <Position>
-        <Filename Value="extra/uPlanetChart.pas"/>
-        <Caret Line="227" Column="41"/>
+        <Filename Value="screen/screenspace.pas"/>
+        <Caret Line="188" Column="5" TopLine="176"/>
       </Position>
       <Position>
         <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="39" Column="21" TopLine="18"/>
+        <Caret Line="187" Column="30" TopLine="176"/>
+      </Position>
+      <Position>
+        <Filename Value="units/uspaceship.pas"/>
+        <Caret Line="39" Column="47" TopLine="24"/>
+      </Position>
+      <Position>
+        <Filename Value="units/uspaceship.pas"/>
+        <Caret Line="340" Column="11" TopLine="334"/>
+      </Position>
+      <Position>
+        <Filename Value="units/uspaceship.pas"/>
+        <Caret Line="341" Column="11" TopLine="334"/>
+      </Position>
+      <Position>
+        <Filename Value="units/uspaceship.pas"/>
+        <Caret Line="765" Column="27" TopLine="741"/>
+      </Position>
+      <Position>
+        <Filename Value="units/uspaceship.pas"/>
+        <Caret Line="39" Column="44" TopLine="24"/>
+      </Position>
+      <Position>
+        <Filename Value="units/uspaceship.pas"/>
+        <Caret Line="340" Column="11" TopLine="324"/>
+      </Position>
+      <Position>
+        <Filename Value="units/uspaceship.pas"/>
+        <Caret Line="341" Column="11" TopLine="324"/>
+      </Position>
+      <Position>
+        <Filename Value="units/uspaceship.pas"/>
+        <Caret Line="765" Column="27" TopLine="741"/>
       </Position>
       <Position>
         <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="377" Column="61" TopLine="364"/>
-      </Position>
-      <Position>
-        <Filename Value="../../../../.lazarus/onlinepackagemanager/packages/Ray4Laz/source/raylib.pas"/>
-        <Caret Line="1885" Column="24" TopLine="1870"/>
+        <Caret Line="202" Column="54"/>
       </Position>
       <Position>
         <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="438" Column="14" TopLine="425"/>
-      </Position>
-      <Position>
-        <Filename Value="extra/uPlanetChart.pas"/>
-        <Caret Line="186" Column="63" TopLine="150"/>
-      </Position>
-      <Position>
-        <Filename Value="extra/uPlanetChart.pas"/>
-        <Caret Line="41" Column="19" TopLine="16"/>
-      </Position>
-      <Position>
-        <Filename Value="screen/screenstation.pas"/>
-        <Caret Line="23" Column="19"/>
-      </Position>
-      <Position>
-        <Filename Value="extra/uPlanetChart.pas"/>
-        <Caret Line="392" Column="14" TopLine="365"/>
+        <Caret Line="160" Column="67" TopLine="146"/>
       </Position>
       <Position>
         <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="225" Column="30" TopLine="173"/>
+        <Caret Line="62" Column="57" TopLine="55"/>
       </Position>
       <Position>
         <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="36" Column="28" TopLine="23"/>
+        <Caret Line="46" Column="28" TopLine="32"/>
       </Position>
       <Position>
         <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="65" Column="3" TopLine="45"/>
+        <Caret Line="178" Column="90" TopLine="162"/>
       </Position>
       <Position>
         <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="37" Column="19" TopLine="22"/>
+        <Caret Line="733" Column="30" TopLine="724"/>
       </Position>
       <Position>
         <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="209" Column="55" TopLine="177"/>
+        <Caret Line="944" Column="30" TopLine="939"/>
       </Position>
       <Position>
         <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="37" Column="19" TopLine="23"/>
+        <Caret Line="947" Column="30" TopLine="932"/>
+      </Position>
+      <Position>
+        <Filename Value="fplite.lpr"/>
+        <Caret Line="52" Column="33"/>
       </Position>
       <Position>
         <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="134" Column="74"/>
       </Position>
       <Position>
-        <Filename Value="units/uplanet.pas"/>
-        <Caret Line="35" Column="21" TopLine="19"/>
+        <Filename Value="engine/radar.pas"/>
+        <Caret Line="494" Column="2" TopLine="470"/>
       </Position>
       <Position>
-        <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="134" Column="74" TopLine="105"/>
+        <Filename Value="engine/radar.pas"/>
+        <Caret Line="33" Column="30" TopLine="17"/>
       </Position>
       <Position>
-        <Filename Value="engine/spaceengine.pas"/>
-        <Caret Line="1950" Column="66" TopLine="1934"/>
+        <Filename Value="engine/radar.pas"/>
+        <Caret Line="244" TopLine="222"/>
       </Position>
       <Position>
-        <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="496" Column="86" TopLine="477"/>
+        <Filename Value="engine/radar.pas"/>
+        <Caret Line="496" Column="14" TopLine="470"/>
       </Position>
       <Position>
-        <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="309" Column="53" TopLine="237"/>
+        <Filename Value="engine/radar.pas"/>
+        <Caret Line="34" Column="26" TopLine="20"/>
       </Position>
       <Position>
-        <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="36" Column="28" TopLine="18"/>
+        <Filename Value="engine/radar.pas"/>
+        <Caret Line="303" Column="29" TopLine="295"/>
       </Position>
       <Position>
-        <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="189" Column="38" TopLine="169"/>
+        <Filename Value="engine/radar.pas"/>
+        <Caret Line="42" Column="19" TopLine="26"/>
       </Position>
       <Position>
-        <Filename Value="units/uaiships.pas"/>
-        <Caret Line="76" Column="29" TopLine="69"/>
+        <Filename Value="engine/radar.pas"/>
+        <Caret Line="533" Column="8" TopLine="516"/>
       </Position>
       <Position>
-        <Filename Value="../../../../.lazarus/onlinepackagemanager/packages/Ray4Laz/source/raylib.pas"/>
-        <Caret Line="1035" Column="21" TopLine="1022"/>
-      </Position>
-      <Position>
-        <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="183" Column="67" TopLine="101"/>
+        <Filename Value="engine/radar.pas"/>
+        <Caret Line="34" Column="26" TopLine="20"/>
       </Position>
       <Position>
         <Filename Value="screen/screenspace.pas"/>
-        <Caret Line="25" Column="5" TopLine="9"/>
       </Position>
     </JumpHistory>
     <RunParams>

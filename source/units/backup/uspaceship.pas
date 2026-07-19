@@ -23,10 +23,7 @@ const
 
 const
   LASER_MAX_HEAT = 100.0;           // Максимальный перегрев
-  LASER_HEAT_PER_SHOT = 5.0;        // Небольшой нагрев за выстрел
-  LASER_COOLDOWN_RATE = 6.0;        // Скорость охлаждения в секунду
-  LASER_BASE_DELAY = 0.40;          // Базовая задержка (0-50% нагрева)
-  LASER_MAX_DELAY = 0.80;           // Максимальная задержка (100% нагрева)
+  LASER_COOLDOWN_RATE = 8.0;       // Скорость охлаждения в секунду
 
 const
   UI_BAR_WIDTH = 150;
@@ -39,7 +36,7 @@ const
 type
   TShipClass = (scCobraMk3, scAspMk2, scFerdelance, scKrait, scPython, scViper, scMissle);
   TShipRaiting =(Harmless, MostlyHarmless, Poor, Average, AboveAverage, Competent, Dangerous, Deadly, Elite);
-  TShipLaserClass = (lcMining, lcMilitary);
+  TShipLaserClass = (lcPulse, lcBeam, lcMining, lcMilitary);
 
   { TExplosionEffect - отдельный класс для взрыва }
   TExplosionEffect = class
@@ -92,6 +89,15 @@ type
     FLaserHeat: Single;              // Текущий уровень нагрева (0-100)
     FIsOverheated: Boolean;          // Флаг перегрева
 
+    // Система буста
+    FBoostActive: Boolean;
+    FBaseMaxSpeed: Single;
+
+    // Нагрев обшивки при входе в атмосферу
+    FAtmoHeat: Single;              // Текущий нагрев (0.0 - 1.0)
+    FAtmoTimer: Single;             // Таймер — сбрасывается при коллизии
+    FSavedAlbedo: array of TColorB; // Оригинальные цвета материалов
+
     function CanShoot: Boolean;
     procedure SetLaserColor(AValue: TColorB);
 
@@ -100,6 +106,7 @@ type
     procedure UpdateShield(const DeltaTime: Single);
     procedure UpdateDeathEffect(const DeltaTime: Single);  // Обновление эффекта смерти
     procedure SpawnDeathExplosion;  // Спавн взрыва при смерти
+    procedure UpdateAtmoHeat(DeltaTime: Single);
 
 
 
@@ -124,6 +131,11 @@ type
     procedure Kill; virtual;          // Уничтожить корабль с эффектом
     procedure Revive; virtual;        // Воскресить корабль
 
+    procedure ActivateBoost;
+    procedure DeactivateBoost;
+    procedure UpdateBoost(DeltaTime: Single);
+    procedure SetInAtmosphere(AValue: Boolean);
+
     function IsAlive: Boolean;
     function GetShieldPercent: Single;
     function GetHullPercent: Single;
@@ -137,7 +149,10 @@ type
     property IsDying: Boolean read FIsDying;
     property ExplosionEffect: TExplosionEffect read FExplosionEffect write FExplosionEffect;  // Эффект взрыва
     property EnergyTrail: Single read FEnergyTrail write FEnergyTrail;
+    property EngineIndex: Integer read FEngineIndex;
+    property BoostActive: Boolean read FBoostActive;
     property ShipRaiting: TShipRaiting read FShipRaiting write FShipRaiting;
+    property ShootTimer: Single read FShootTimer write FShootTimer;
   end;
 
   { TPlayerShip }
@@ -315,45 +330,40 @@ procedure TSpaceShip.Shoot;
 var
   Laser: TLaser;
   ShootPos, ForwardDir: TVector3;
-  HeatFactor: Single;
-  CurrentDelay: Single;
+  Damage, HeatPerShot, FireRate, HeatFactor, CurrentDelay: Single;
 begin
   if (FIsDying) or (FHullHealth < 0.1) then Exit;
 
-  // --- расчёт задержки от нагрева (только если нагрев > 50%) ---
-  if FLaserHeat <= 50 then
+  // Параметры лазера по типу (как в oolite)
+  case LaserClass of
+    lcPulse:    begin Damage := 15.0;  HeatPerShot := 7.0;  FireRate := 0.50; end;
+    lcBeam:     begin Damage := 6.0;   HeatPerShot := 3.2;  FireRate := 0.20; end;
+    lcMining:   begin Damage := 50.0;  HeatPerShot := 10.0; FireRate := 2.50; end;
+    lcMilitary: begin Damage := 12.0;  HeatPerShot := 4.25; FireRate := 0.20; end;
+  end;
+
+  // Задержка от нагрева: при нагреве > 50% стрельба замедляется
+  if FLaserHeat > 50 then
   begin
-    // До 50% нагрева - максимальная скорострельность
-    CurrentDelay := LASER_BASE_DELAY;
+    HeatFactor := (FLaserHeat - 50) / 50;
+    CurrentDelay := FireRate * (1.0 + HeatFactor * 1.5);
   end
   else
-  begin
-    // После 50% - плавное замедление от 50% до 100%
-    // Нормализуем значение от 0 (при 50%) до 1 (при 100%)
-    HeatFactor := (FLaserHeat - 50) / 50;
-    if HeatFactor > 1.0 then HeatFactor := 1.0;
-
-    CurrentDelay := LASER_BASE_DELAY + (LASER_MAX_DELAY - LASER_BASE_DELAY) * HeatFactor;
-  end;
+    CurrentDelay := FireRate;
 
   FShootTimer := CurrentDelay;
 
-  // --- добавляем тепло ---
-  FLaserHeat := FLaserHeat + LASER_HEAT_PER_SHOT;
-
-  // Ограничиваем максимальный нагрев
+  // Добавляем тепло
+  FLaserHeat := FLaserHeat + HeatPerShot;
   if FLaserHeat > LASER_MAX_HEAT then
     FLaserHeat := LASER_MAX_HEAT;
 
-  // --- сам выстрел ---
+  // Выстрел
   ForwardDir := GetForward();
   ShootPos := Vector3Add(Position, Vector3Scale(ForwardDir, CapsuleHeight + 0.5));
 
   Laser := TLaser.Create(Engine, loPlayer, ShootPos, ForwardDir);
-  case LaserClass of
-    lcMining:   Laser.Damage := 10.0;
-    lcMilitary: Laser.Damage := 25.0;
-  end;
+  Laser.Damage := Damage;
   Laser.LaserColor := FLaserColor;
   FLastShotTime := GetTime();
   Laser.Shooter := Self;
@@ -620,6 +630,57 @@ begin
   end;
 end;
 
+procedure TSpaceShip.UpdateAtmoHeat(DeltaTime: Single);
+var
+  heatColor: TColorB;
+  emR, emG, emB: Single;
+  i: Integer;
+begin
+  // Обновляем таймер атмосферы
+  if FAtmoTimer > 0 then
+    FAtmoTimer := FAtmoTimer - DeltaTime;
+
+  // Нагрев при коллизии, охлаждение при выходе
+  if FAtmoTimer > 0 then
+    FAtmoHeat := Min(FAtmoHeat + 0.5 * DeltaTime, 1.0)
+  else
+    FAtmoHeat := Max(FAtmoHeat - 0.8 * DeltaTime, 0.0);
+
+  if FAtmoHeat < 0.01 then
+  begin
+    // Полностью восстанавливаем оригинальные цвета (кроме двигателя)
+    if (Model.materialCount > 0) and (Length(FSavedAlbedo) = Model.materialCount) then
+    begin
+      for i := 0 to Model.materialCount - 1 do
+      begin
+        if i = FEngineIndex then Continue;
+        Model.materials[i].emission.energy := 0;
+        Model.materials[i].albedo.color := FSavedAlbedo[i];
+      end;
+    end;
+    Exit;
+  end;
+  if Model.materialCount = 0 then Exit;
+
+  // Цвет нагрева: от оранжевого к белому (без пульсации)
+  emR := Clamp(200 + 55 * FAtmoHeat, 200, 255);
+  emG := Clamp(100 + 80 * FAtmoHeat, 80, 200);
+  emB := Clamp(20 + 60 * FAtmoHeat, 10, 80);
+  heatColor := ColorCreate(Round(emR), Round(emG), Round(emB), 255);
+
+  for i := 0 to Model.materialCount - 1 do
+  begin
+    if i = FEngineIndex then Continue;
+    // Плавное свечение обшивки
+    Model.materials[i].emission.color := heatColor;
+    Model.materials[i].emission.energy := FAtmoHeat * 4.0;
+
+    // Альбедо смещается к оранжевому
+    if i < Length(FSavedAlbedo) then
+      Model.materials[i].albedo.color := ColorLerp(FSavedAlbedo[i], heatColor, FAtmoHeat * 0.3);
+  end;
+end;
+
 constructor TSpaceShip.Create(const AParent: TSpaceEngine; ShipClass_: TShipClass);
 var
   i: integer;
@@ -650,58 +711,65 @@ begin
   case ShipClass_ of
     scCobraMk3:
     begin
-      LoadModelFromFile('data/models/ships/cobra_mk3.glb','');
+      LoadModelFromFile('data/models/ships/cobra_mk3.glb');
       CapsuleHeight := 0.3;
       CapsuleRadius := 0.3;
       FEngineIndex := 2;
+      MaxSpeed := 35;
     end;
 
     scAspMk2:
     begin
-      LoadModelFromFile('data/models/ships/asp_mk2.glb','');
+      LoadModelFromFile('data/models/ships/asp_mk2.glb');
       CapsuleHeight := 0.3;
       CapsuleRadius := 0.2;
       FEngineIndex := 2;
+      MaxSpeed := 40;
     end;
 
     scFerdelance:
     begin
-      LoadModelFromFile('data/models/ships/ferdelance.glb','');
+      LoadModelFromFile('data/models/ships/ferdelance.glb');
       CapsuleHeight := 0.6;
       CapsuleRadius := 0.2;
       FEngineIndex := 0;
+      MaxSpeed := 30;
     end;
 
     scKrait:
     begin
-      LoadModelFromFile('data/models/ships/krait.glb','');
+      LoadModelFromFile('data/models/ships/krait.glb');
       CapsuleHeight := 1.6;
       CapsuleRadius := 0.6;
       FEngineIndex := 0;
+      MaxSpeed := 30;
     end;
 
     scPython:
     begin
-      LoadModelFromFile('data/models/ships/python.glb','');
+      LoadModelFromFile('data/models/ships/python.glb');
       CapsuleHeight := 0.8;
       CapsuleRadius := 0.3;
       FEngineIndex := 1;
+      MaxSpeed := 20;
     end;
 
     scViper:
     begin
-      LoadModelFromFile('data/models/ships/viper.glb','');
+      LoadModelFromFile('data/models/ships/viper.glb');
       CapsuleHeight := 0.2;
       CapsuleRadius := 0.2;
       FEngineIndex := 1;
+      MaxSpeed := 32;
     end;
 
     scMissle:
     begin
-      LoadModelFromFile('data/models/ships/missle.glb','');
+      LoadModelFromFile('data/models/ships/missle.glb');
       CapsuleHeight := 0.2;
       CapsuleRadius := 0.2;
       FEngineIndex := 0;
+      MaxSpeed := 32;
     end;
   end;
 
@@ -711,7 +779,7 @@ begin
   ColliderType := ctCapsule;
   DoCollision := True;
   AlignToHorizon := False;
-  MaxSpeed := 20;
+
 
   // Инициализация системы стрельбы
   FShootCooldown := 0.25;
@@ -751,6 +819,14 @@ begin
     // Игнорируем ошибки при настройке материалов
   end;
 
+  // Сохраняем оригинальные цвета материалов для эффекта нагрева
+  if Model.materialCount > 0 then
+  begin
+    SetLength(FSavedAlbedo, Model.materialCount);
+    for i := 0 to Model.materialCount - 1 do
+      FSavedAlbedo[i] := Model.materials[i].albedo.color;
+  end;
+
   // Создаем пул эффектов
   for i := 0 to MAX_IMPACTS - 1 do
   begin
@@ -760,12 +836,17 @@ begin
     FImpacts[i].SpeedMultiplier := 0.05;
     FImpacts[i].ParticleColor := WHITE;
   end;
+
+  // Визуальный щит-барьер — УДАЛЁН (используем плазму перед кораблём)
+  FAtmoHeat := 0.0;
+  FAtmoTimer := 0.0;
 end;
 
 destructor TSpaceShip.Destroy;
 var
   i: Integer;
 begin
+  FreeAndNil(FExplosionEffect);
   for i := 0 to MAX_IMPACTS - 1 do
     FreeAndNil(FImpacts[i]);
   inherited Destroy;
@@ -897,6 +978,14 @@ begin
   Result := FIsOverheated;
 end;
 
+procedure TSpaceShip.SetInAtmosphere(AValue: Boolean);
+begin
+  if AValue then
+    FAtmoTimer := 0.5  // Сбрасываем таймер при коллизии
+  else
+    FAtmoTimer := 0;
+end;
+
 procedure TSpaceShip.Update(const DeltaTime: Single);
 var i: integer;
 
@@ -931,11 +1020,20 @@ begin
   if (Model.materialCount > 0) and (FEngineIndex >= 0) then
   begin
     Model.materials[FEngineIndex].emission.color := TrailColor;
-    Model.materials[FEngineIndex].emission.energy := Clamp(Abs(Self.GetSpeed)/MaxSpeed * FEnergyTrail, 0.1, FEnergyTrail);
+    if FBoostActive then
+      Model.materials[FEngineIndex].emission.energy := Clamp(Abs(Self.GetSpeed)/FBaseMaxSpeed * FEnergyTrail * 1.15, 0.1, FEnergyTrail * 1.15)
+    else
+      Model.materials[FEngineIndex].emission.energy := Clamp(Abs(Self.GetSpeed)/MaxSpeed * FEnergyTrail, 0.1, FEnergyTrail);
   end;
+
+  // Обновляем буст (проверка расстояния до объектов)
+  UpdateBoost(DeltaTime);
 
   // Обновляем щит
   UpdateShield(DeltaTime);
+
+  // Обновляем нагрев обшивки
+  UpdateAtmoHeat(DeltaTime);
 
   // Обновляем перегрев лазера
   UpdateLaserHeat(DeltaTime);
@@ -968,7 +1066,7 @@ end;
 procedure TPlayerShip.Shoot;
 begin
   inherited Shoot;
-  SetSoundVolume(LaserSound[FCurrentSoundLaser], FXSoundVolume + 0.5);
+  SetSoundVolume(LaserSound[FCurrentSoundLaser], FXSoundVolume / 2);
   PlaySound(LaserSound[FCurrentSoundLaser]);
   Inc(FCurrentSoundLaser);
   if (FCurrentSoundLaser >= MAX_LASER_SOUND - 1) then
@@ -1280,6 +1378,69 @@ begin
   end;
 
   FPrevWasMoving := FIsMoving;
+end;
+
+procedure TSpaceShip.ActivateBoost;
+var
+  i: Integer;
+  NearObject: Boolean;
+begin
+  if FBoostActive then Exit;
+
+  NearObject := False;
+  if Assigned(Engine) then
+  begin
+    for i := 0 to Engine.Count - 1 do
+    begin
+      if (Engine.Items[i] <> nil) and (Engine.Items[i] <> Self) and
+         not Engine.Items[i].IsDead and
+         (Vector3Distance(Position, Engine.Items[i].Position) < 100.0) then
+      begin
+        NearObject := True;
+        Break;
+      end;
+    end;
+  end;
+
+  if NearObject then Exit;
+
+  FBaseMaxSpeed := MaxSpeed;
+  MaxSpeed := MaxSpeed * 2;
+  FBoostActive := True;
+end;
+
+procedure TSpaceShip.DeactivateBoost;
+begin
+  if not FBoostActive then Exit;
+  MaxSpeed := FBaseMaxSpeed;
+  FBoostActive := False;
+end;
+
+procedure TSpaceShip.UpdateBoost(DeltaTime: Single);
+var
+  i: Integer;
+  NearObject: Boolean;
+begin
+  if not FBoostActive then Exit;
+
+  NearObject := False;
+  if Assigned(Engine) then
+  begin
+    for i := 0 to Engine.Count - 1 do
+    begin
+      if (Engine.Items[i] <> nil) and (Engine.Items[i] <> Self) and
+         not Engine.Items[i].IsDead and
+         not (Engine.Items[i] is TLaser) and
+         (Vector3Distance(Position, Engine.Items[i].Position) < 100.0) then
+      begin
+        NearObject := True;
+        Break;
+      end;
+    end;
+  end;
+
+  if NearObject then
+    DeactivateBoost;
 end;
 
 end.

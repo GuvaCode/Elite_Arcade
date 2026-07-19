@@ -16,6 +16,7 @@ const
   AVOID_COS_THRESHOLD = 0.3; // ~72 градусов
   LASER_SPEED        = 70.0;
   DOCK_MIN_DISTANCE  = 30.0;
+  POLICE_CHASE_RANGE = 500.0;   // Полиция преследует пиратов не дальше этой дистанции
   DOCK_WAIT_MIN      = 60.0;
   DOCK_WAIT_MAX      = 180.0;
   UNDOCK_DISTANCE    = 15.0;
@@ -48,6 +49,7 @@ type
     FDockPhase: Integer;
     FDockWaitTimer: Single;
     FUndockTarget: TSpaceActor;
+    FBoostCooldown: Single;
 
     procedure PriorityUpdate(DeltaTime: Single);
 
@@ -126,14 +128,15 @@ begin
   FDockPhase := 0;
   FDockWaitTimer := 0;
   FUndockTarget := nil;
+  FBoostCooldown := 5.0 + Random(10);
 
   case ShipRaiting of
-    Elite:        begin FShootDelay := 0.20; FShootThreshold := 3.0; end;
-    Deadly:       begin FShootDelay := 0.25; FShootThreshold := 4.0; end;
-    Dangerous:    begin FShootDelay := 0.30; FShootThreshold := 5.0; end;
-    Competent:    begin FShootDelay := 0.35; FShootThreshold := 7.0; end;
-    AboveAverage: begin FShootDelay := 0.45; FShootThreshold := 10.0; end;
-    else          begin FShootDelay := 0.55; FShootThreshold := 14.0; end;
+    Elite:        begin FShootThreshold := 3.0; end;
+    Deadly:       begin FShootThreshold := 3.5; end;
+    Dangerous:    begin FShootThreshold := 4.0; end;
+    Competent:    begin FShootThreshold := 5.0; end;
+    AboveAverage: begin FShootThreshold := 6.0; end;
+    else          begin FShootThreshold := 8.0; end;
   end;
 end;
 
@@ -206,7 +209,8 @@ begin
     case ShipType of
       Pirate, Enemy:
         if (actor.ShipType <> Pirate) and (actor.ShipType <> Enemy) and
-           (actor.ShipType <> Station) and (actor.ShipType <> Neutral) then
+           (actor.ShipType <> Station) and (actor.ShipType <> Neutral) and
+           (actor.ShipType <> Asteroid) and (actor.ShipType <> Boulder) then
         begin
           dist := Vector3Distance(Position, actor.Position);
           if dist < bestDist then begin bestDist := dist; best := actor; end;
@@ -215,7 +219,8 @@ begin
         if (actor.ShipType = Pirate) or (actor.ShipType = Enemy) or (actor.ShipType = Wanted) then
         begin
           dist := Vector3Distance(Position, actor.Position);
-          if dist < bestDist then begin bestDist := dist; best := actor; end;
+          if (dist < bestDist) and (dist < POLICE_CHASE_RANGE) then
+            begin bestDist := dist; best := actor; end;
         end;
       Traider:
         if FProvoked and (actor.ShipType <> Station) and (actor.ShipType <> Traider) then
@@ -370,13 +375,12 @@ end;
 function TAiShip.CanShoot: Boolean;
 begin
   Result := DoCollision and (not IsLaserOverheated) and
-            (not IsDying) and
-            ((GetTime() - FLastShotTime) > FShootDelay);
+            (not IsDying) and (ShootTimer <= 0);
 end;
 
 procedure TAiShip.LeadShoot(TargetPos: TVector3; DeltaTime: Single);
 var
-  dist, leadTime: Single;
+  dist, leadTime, angle: Single;
   predictedPos: TVector3;
   shootThreshold: Single;
 begin
@@ -386,9 +390,12 @@ begin
   leadTime := Clamp(dist / LASER_SPEED, 0.0, 2.0);
   predictedPos := Vector3Add(TargetPos, Vector3Scale(FTarget.GetVelocity, leadTime));
 
-  shootThreshold := FShootThreshold * (0.5 + 0.5 * Min(dist / AI_SHOOT_RANGE, 1.0));
+  // Строгий порог: AI стреляет только когда точно смотрит на цель
+  // Ближе = строже (3° на близкой дистанции, 5° на дальней)
+  shootThreshold := 2.0 + 3.0 * Min(dist / AI_SHOOT_RANGE, 1.0);
 
-  if CanShoot and IsAlignedTo(predictedPos, shootThreshold) and (dist < AI_SHOOT_RANGE) then
+  angle := AngleTo(predictedPos);
+  if CanShoot and (angle < shootThreshold) and (dist < AI_SHOOT_RANGE) then
   begin
     Shoot;
     FLastShotTime := GetTime();
@@ -410,6 +417,8 @@ begin
   begin
     FAiState := asChase;
     FVerticalDir := IfThen(Random < 0.5, 1.0, -1.0);
+    if not BoostActive then
+      ActivateBoost;
     Exit;
   end;
 
@@ -512,9 +521,11 @@ begin
   end;
 
   // Слишком низкое здоровье — бежим
-  if (HullHealth + ShieldHealth) < (SHIELD_MAX_HEALTH + HULL_MAX_HEALTH) * 0.25 then
+  if (HullHealth + ShieldHealth) < (MaxShield + MaxHull) * 0.25 then
   begin
     FAiState := asFlee;
+    if not BoostActive then
+      ActivateBoost;
     Exit;
   end;
 
@@ -558,7 +569,11 @@ begin
   else
   begin
     // В зоне стрельбы — балансируем дистанцию
-    FDesiredForward := 0.5;
+    // Если летим от цели — замедляемся для разворота
+    if Vector3DotProduct(GetForward(), Vector3Normalize(Vector3Subtract(FTarget.Position, Position))) < 0 then
+      FDesiredForward := 0.1
+    else
+      FDesiredForward := 0.5;
     SteerTowards(FTarget.Position, DeltaTime, 0.5);
   end;
 
@@ -589,7 +604,7 @@ begin
   end;
 
   // Восстановились — патрулируем
-  if (HullHealth + ShieldHealth) > (SHIELD_MAX_HEALTH + HULL_MAX_HEALTH) * 0.5 then
+  if (HullHealth + ShieldHealth) > (MaxShield + MaxHull) * 0.5 then
   begin
     FAiState := asPatrol;
     FTarget := nil;
@@ -631,7 +646,7 @@ begin
   AlignToHorizon := True;
 
   // Восстановились — патрулируем
-  if (ShieldHealth + HullHealth) > (SHIELD_MAX_HEALTH + HULL_MAX_HEALTH) * 0.7 then
+  if (ShieldHealth + HullHealth) > (MaxShield + MaxHull) * 0.7 then
   begin
     FAiState := asPatrol;
     FPatrolCenter := Position;
@@ -780,12 +795,14 @@ begin
   InputYawLeft := 0;
 
   // Высший приоритет: проверка на потерю здоровья → бегство
-  if (HullHealth + ShieldHealth) < (SHIELD_MAX_HEALTH + HULL_MAX_HEALTH) * 0.25 then
+  if (HullHealth + ShieldHealth) < (MaxShield + MaxHull) * 0.25 then
   begin
     if FAiState <> asFlee then
     begin
       FAiState := asFlee;
       FTarget := FAggressor;
+      if not BoostActive then
+        ActivateBoost;
     end;
   end;
 
@@ -869,6 +886,15 @@ begin
   end;
 
   PriorityUpdate(DeltaTime);
+
+  // Буст: выключаем если не погоня/побег
+  if BoostActive and (FAiState <> asChase) and (FAiState <> asFlee) then
+    DeactivateBoost;
+
+  // Обновляем таймер стрельбы
+  if ShootTimer > 0 then
+    ShootTimer := ShootTimer - DeltaTime;
+
   inherited Update(DeltaTime);
 end;
 

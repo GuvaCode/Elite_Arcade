@@ -31,43 +31,7 @@ implementation
 
 // Список текстур планет
 const
-  TexturePlanetsFiles: array[0..36] of string = (
-    'data/textures/planets/pack2_body1.png',
-    'data/textures/planets/pack2_body2.png',
-    'data/textures/planets/pack2_body3.png',
-    'data/textures/planets/pack2_body4.png',
-    'data/textures/planets/pack2_body5.png',
-    'data/textures/planets/pack2_body6.png',
-    'data/textures/planets/pack2_body7.png',
-    'data/textures/planets/pack2_body8.png',
-    'data/textures/planets/pack2_body9.png',
-    'data/textures/planets/pack2_body10.png',
-    'data/textures/planets/pack2_body11.png',
-    'data/textures/planets/pack2_body12.png',
-    'data/textures/planets/pack2_body13.png',
-    'data/textures/planets/pack2_body14.png',
-    'data/textures/planets/pack2_body15.png',
-    'data/textures/planets/pack2_body16.png',
-    'data/textures/planets/pack2_body17.png',
-    'data/textures/planets/pack2_body18.png',
-    'data/textures/planets/pack2_body19.png',
-    'data/textures/planets/pack2_body20.png',
-    'data/textures/planets/pack2_body21.png',
-    'data/textures/planets/pack2_body22.png',
-    'data/textures/planets/pack2_body23.png',
-    'data/textures/planets/pack2_body24.png',
-    'data/textures/planets/pack2_body25.png',
-    'data/textures/planets/pack2_body26.png',
-    'data/textures/planets/pack2_body27.png',
-    'data/textures/planets/pack2_body28.png',
-    'data/textures/planets/pack2_body29.png',
-    'data/textures/planets/pack2_body30.png',
-    'data/textures/planets/pack2_body31.png',
-    'data/textures/planets/pack2_body32.png',
-    'data/textures/planets/pack2_body33.png',
-    'data/textures/planets/pack2_body34.png',
-    'data/textures/planets/pack2_body35.png',
-    'data/textures/planets/pack2_body36.png',
+  TexturePlanetsFiles: array[0..0] of string = (
     'data/textures/clouds/Earth-Clouds-Map-min.png'
   );
 
@@ -98,6 +62,7 @@ procedure TScreenLoader.Shutdown;
 begin
   if FBgTexture.Id > 0 then
     UnloadTexture(FBgTexture);
+  UnloadTextures;
 end;
 
 procedure TScreenLoader.Update(MoveCount: Single);
@@ -149,7 +114,6 @@ begin
       // TraceLog(LOG_INFO,'All resources loaded successfully!');
       FLoadingComplete := True;
       FLoaderName := 'Loading complete!';
-      SetFXVolume(50);
       //TraceLog(LOG_INFO,'Exiting to space screen...');
       Self.ExitScreen(SCREEN_SPACE);
     end;

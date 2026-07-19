@@ -10,7 +10,7 @@ uses
   {$ENDIF}
   Classes, SysUtils, CustApp, RayLib, ScreenManager, ScreenSpace, uPlanetChart, ScreenStation, SpaceEngine,
   r3d, Dust, debugmenu, uPlanet, enhanced, uStation, particles,
-  uSpaceShip, SkyBox, DigestMath, global, ScreenLoader, ModelManager,
+  uSpaceShip, SkyBox, DigestMath, global, ScreenLoader,
   EliteUniverse, SoundManager, uAsteroid, uAiShips, uMissle, Radar, GameSounds, GameGraphics;
 
 
@@ -94,6 +94,7 @@ begin
   end;
   FScreenManager.Free;
   UnloadAllSounds;
+  Universe.Free;
 
   CloseWindow();
   TraceLog(LOG_INFO, 'Application destroyed');

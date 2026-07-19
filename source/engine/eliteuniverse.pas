@@ -52,6 +52,7 @@ type
     Name: string[12];        // Название планеты
     Temperature: Single;     // Температура планеты (нормализованная 0-1)
     SeaLevel: Single;        // Уровень моря (-1..1, где отрицательное - суше, положительное - больше воды)
+    StationType: TStationType; // Тип станции (opositive economy)
   end;
 
   // Определение торгового товара
@@ -105,7 +106,7 @@ type
     function RotateLeft(X: Word): Word;           // Циклический сдвиг влево
     function Twist(X: Word): Word;                // Преобразование слова
     procedure AdvanceGalaxy;                      // Переход к следующей галактике (внутренний)
-    function GeneratePlanet(var S: TGalaxySeed): TPlanet;  // Создание планеты
+    function GeneratePlanet(var S: TGalaxySeed; PlanetIndex: Integer): TPlanet;  // Создание планеты
 
     // Генерация рынка
     function GenerateMarket(Fluctuation: Byte; const Planet: TPlanet): TMarket;
@@ -435,7 +436,7 @@ begin
 end; }
 
 // Создание планеты из начального числа
-function TEliteUniverse.GeneratePlanet(var S: TGalaxySeed): TPlanet;
+function TEliteUniverse.GeneratePlanet(var S: TGalaxySeed; PlanetIndex: Integer): TPlanet;
 var
   Pair1, Pair2, Pair3, Pair4: Cardinal;
   LongNameFlag: Word;
@@ -557,6 +558,17 @@ begin
     Result.Temperature := 0.0;
     Result.SeaLevel := 0.0;
   end;
+
+  // Определение типа станции по TechLevel
+  // Lave (индекс 7) — всегда Coriolis
+  if PlanetIndex = NUMBER_LAVE then
+    Result.StationType := stCoriolis
+  else if Result.TechLevel >= 12 then
+    Result.StationType := stIcosahedron
+  else if Result.TechLevel >= 10 then
+    Result.StationType := stDodecahedron
+  else
+    Result.StationType := stCoriolis;
 end;
 
 // Генерация рыночных цен и количества
@@ -925,7 +937,7 @@ begin
 
   // Генерация всех планет галактики
   for i := 0 to GALAXY_SIZE - 1 do
-    FGalaxy[i] := GeneratePlanet(FSeed);
+    FGalaxy[i] := GeneratePlanet(FSeed, i);
 
   FCurrentGalaxy := GalaxyNum;
 
@@ -1416,10 +1428,8 @@ begin
   end;
 end;
 
-// Определение типа станции по уровню технологий (как в Oolite)
+// Определение типа станции
 function TEliteUniverse.GetStationType(PlanetIndex: Integer): TStationType;
-var
-  TechLevel: Integer;
 begin
   if (PlanetIndex < 0) or (PlanetIndex >= GALAXY_SIZE) then
   begin
@@ -1427,18 +1437,7 @@ begin
     Exit;
   end;
 
-  TechLevel := FGalaxy[PlanetIndex].TechLevel;
-
-  // По правилам Oolite:
-  // - Coriolis: любой уровень (базовый)
-  // - Dodecahedron (Dodo): TL 12-13
-  // - Icosahedron (Ico): TL 14-15
-  if TechLevel >= 14 then
-    Result := stIcosahedron
-  else if TechLevel >= 12 then
-    Result := stDodecahedron
-  else
-    Result := stCoriolis;
+  Result := FGalaxy[PlanetIndex].StationType;
 end;
 
 // Получить название типа станции

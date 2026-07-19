@@ -8,7 +8,7 @@ uses
   RayLib, RayMath, Classes, SysUtils,
   ScreenManager, SpaceEngine, SkyBox,
   DigestMath, r3d, Math, EliteUniverse,
-  uPlanet, uStation, uSpaceShip, uAiShips, uAsteroid, uMissle, radar, GameSounds, uRadio, ScreenStation, uPlanetChart;
+  uPlanet, uStation, uSpaceShip, uAiShips, uAsteroid, uMissle, radar, GameSounds, GameGraphics, uRadio, ScreenStation, uPlanetChart, uHyperjump, RearViewCamera;
 
 type
   { TScreenSpace }
@@ -21,6 +21,7 @@ type
     PlayerShip: TPlayerShip;
     AI: TAiShip;
     FRadar: TRadar;
+    FRearView: TRearViewCamera;
     Camera: TSpaceCamera;
     Station, Hermit: TSpaceStation;
     DockTrigger, DockTriggerHermit: TStationDockTrigger;
@@ -33,8 +34,17 @@ type
     FLastPlanetIndex: Integer;
     FCameFromStation: Boolean;
     FLastDockedStation: TSpaceStation;
+    FHyperjump: THyperjumpEffect;
+    FPendingGeneration: Boolean;
+    FExitPending: Boolean;
+    FCountdownActive: Boolean;
+    FCountdownIndex: Integer;
+    FCountdownDelay: Single;
+    FPrevHyperjumpPhase: Integer;
+    FHideUI: Boolean;
+    FBaseShowDust: Boolean;
   public
-    procedure GenerateSpace(Cleaning: Boolean);
+    procedure GenerateSpace(Cleaning: Boolean; IsNewGame: Boolean);
     procedure Init; override;
     procedure Shutdown; override;
     procedure Update(MoveCount: Single); override;
@@ -50,25 +60,39 @@ uses global;
 
 { TScreenSpace }
 
-procedure TScreenSpace.GenerateSpace(Cleaning: Boolean);
+procedure TScreenSpace.GenerateSpace(Cleaning: Boolean; IsNewGame: Boolean);
 var
   StationClass: TStationClass;
-  i, j: Integer;
-  BoulderCount, AsteroidCount, FarAsteroidCount: Integer;
+  i, j, k: Integer;
   Radius: Single;
   Angle: Single;
   PolarAngle: Single;
-  YOffset: Single;
   Position: TVector3;
-  FarAsteroidPos: TVector3;
   StationDir: TVector3;
   PlanetRadius: Single;
   StationDist: Single;
-  SunDir: TVector3;
-  SunDist: Single;
+  Gov, Econ: Integer;
+  LawLevel: Integer;
+  PirateCount, PoliceCount, TraderCount, AsteroidCount, BoulderCount: Integer;
+  CompanionCount: Integer;
+  PatrolPoints: array of TVector3;
+  AllPirates: array of TAiShip;
+  AllCompanions: array of array of TAiShip;
+  AllPiratePatrols: array of array of TVector3;
+  PirateGroupCount: Integer;
+  BestGroup, BestPoint, BestIdx: Integer;
+  BestDist, d: Single;
+  PirateShipClass: TShipClass;
+  rr: Single;
+  SpawnRadius: Single;
+  SpawnAngle, SpawnPolar: Single;
+  SpawnDist: Single;
+  SpawnY: Single;
+  SpawnPos: TVector3;
+  HermitDist, ClusterCount: Integer;
 begin
-  SetFXVolume(50);
-
+  // Запускаем случайную фоновую музыку
+  PlayRandomMusic;
 
   if FSpaceGenerated and not Cleaning then
     Exit;
@@ -83,7 +107,8 @@ begin
     DockTriggerHermit := nil;
     Planet := nil;
     PlayerShip := nil;
-    FRadar := nil;
+    FreeAndNil(FRadar);
+    FreeAndNil(FRearView);
     if Assigned(NebulaSkybox) then
       FreeAndNil(NebulaSkybox);
     if Assigned(FRadioChatter) then
@@ -91,7 +116,7 @@ begin
     FSpaceGenerated := False;
   end;
 
-  // Planet at origin (reference point, like Oolite)
+  // Planet at origin
   if Planet = nil then
   begin
     Planet := TPlanet.Create(Engine, Universe.GetCurrentPlanetIndex);
@@ -100,7 +125,7 @@ begin
 
   PlanetRadius := 120.0;
 
-  // Station: 2 * planet_radius from planet, random direction (like Oolite)
+  // Station
   if Station = nil then
   begin
     case Universe.GetStationType(Universe.GetCurrentPlanetIndex) of
@@ -128,20 +153,6 @@ begin
     DockTrigger.Position := Station.Position;
   end;
 
-  if Hermit = nil then
-  begin
-    Hermit := TSpaceStation.Create(Engine, stcHermit);
-    Hermit.Position := Vector3Add(Planet.Position,
-      Vector3Scale(StationDir, -StationDist));
-    Hermit.Update(0.016);
-    if DockTriggerHermit = nil then
-    begin
-      DockTriggerHermit := TStationDockTrigger.Create(Engine);
-      DockTriggerHermit.Position := Hermit.Position;
-      DockTriggerHermit.SphereRadius := 3.0;
-    end;
-  end;
-
   if NebulaSkybox = nil then
   begin
     NebulaSkybox := TNebulaSkybox.Create(GetScreenWidth, GetScreenHeight);
@@ -153,11 +164,22 @@ begin
     PlayerShip := TPlayerShip.Create(Engine, scCobraMk3);
     PlayerShip.TrailColor := BLUE;
     PlayerShip.LaserClass := lcMilitary;
-    PlayerShip.MaxSpeed := 40;
+
     PlayerShip.ShipType := traider;
     if Cleaning and Assigned(Station) then
-      PlayerShip.Position := Vector3Add(Station.Position,
-        Vector3Create(GetRandomValue(50, -50), GetRandomValue(25, -25), -500));  // игрок после прыжка
+    begin
+      // Игрок появляется в зоне пиратов (900-1000 от планеты)
+      SpawnDist := 900 + Random(100);
+      SpawnAngle := Random * 2 * PI;
+      SpawnPolar := ArcCos(2 * Random - 1);
+      SpawnPos := Vector3Create(
+        Sin(SpawnPolar) * Cos(SpawnAngle),
+        Cos(SpawnPolar),
+        Sin(SpawnPolar) * Sin(SpawnAngle)
+      );
+      if IsNewGame then PlayerShip.Position := Vector3Create(207.57, -119.70, 10.30) else
+      PlayerShip.Position := Vector3Add(Planet.Position, Vector3Scale(SpawnPos, SpawnDist));
+    end;
   end;
 
   if FRadar = nil then
@@ -168,39 +190,318 @@ begin
     FRadar.RadarSize := 240;
   end;
 
-  if Engine.Count < 120 then
+  if FRearView = nil then
   begin
-    for i := 0 to 9 do
+    FRearView := TRearViewCamera.Create(Engine);
+    FRearView.SetPlayer(PlayerShip);
+  end;
+
+  if Engine.Count < 200 then
+  begin
+    // --- Определяем параметры планеты ---
+    Gov := Universe.GetCurrentPlanet.Government;
+    Econ := Universe.GetCurrentPlanet.Economy;
+
+    // Law level: Government 0 (Anarchy) = 0, Government 7 (Corporate) = 7
+    LawLevel := Gov;
+
+    // Пираты: больше при низком уровне закона
+    case LawLevel of
+      0: PirateCount := 8;   // Anarchy
+      1: PirateCount := 6;   // Feudal
+      2: PirateCount := 4;   // Multi-gov
+      3: PirateCount := 3;   // Dictatorship
+      4: PirateCount := 2;   // Communist
+      5: PirateCount := 2;   // Confederacy
+      6: PirateCount := 1;   // Democracy
+      7: PirateCount := 0;   // Corporate State
+    end;
+
+    // Полиция: больше при высоком уровне закона
+    case LawLevel of
+      0: PoliceCount := 0;
+      1: PoliceCount := 1;
+      2: PoliceCount := 2;
+      3: PoliceCount := 2;
+      4: PoliceCount := 3;
+      5: PoliceCount := 3;
+      6: PoliceCount := 4;
+      7: PoliceCount := 5;
+    end;
+
+    // Трейдеры: больше на богатых планетах
+    TraderCount := 3 + ((7 - Econ) div 2);
+
+    // Астероиды: больше на индустриальных планетах (0-3), меньше на с/х (4-7)
+    if Econ <= 3 then
+      AsteroidCount := 8 + Random(5)
+    else
+      AsteroidCount := 2 + Random(3);
+
+    // Булыжники: вместе с астероидами
+    BoulderCount := AsteroidCount div 2;
+
+    // Зерно: маршруты пиратов и хермит постоянны для каждой планеты
+    RandSeed := Universe.GetCurrentPlanetIndex * 7919;
+
+    // --- Пираты (вдоль торгового маршрута, 800-1900 от планеты) ---
+    PirateGroupCount := 0;
+    SetLength(AllPirates, 0);
+    SetLength(AllCompanions, 0);
+    SetLength(AllPiratePatrols, 0);
+    for i := 0 to PirateCount - 1 do
     begin
-      AI := TAiShip.Create(Engine, scFerdelance);
+      // Генерируем маршрут для базового пирата
+      SetLength(PatrolPoints, 0);
+      for j := 0 to 3 do
+      begin
+        SpawnAngle := Random * 2 * PI;
+        SpawnPolar := ArcCos(2 * Random - 1);
+        SpawnDist := 800 + Random(200);
+        SpawnPos := Vector3Create(
+          Sin(SpawnPolar) * Cos(SpawnAngle),
+          Cos(SpawnPolar),
+          Sin(SpawnPolar) * Sin(SpawnAngle)
+        );
+        SetLength(PatrolPoints, Length(PatrolPoints) + 1);
+        PatrolPoints[High(PatrolPoints)] := Vector3Add(Planet.Position, Vector3Scale(SpawnPos, SpawnDist));
+      end;
+
+      // Базовый пират — случайный класс
+      rr := GetRandomValue(0, 999) / 1000.0;
+      if rr < 0.05 then
+        PirateShipClass := scKrait       // 5% — бедный, очень редко
+      else if rr < 0.20 then
+        PirateShipClass := scFerdelance  // 15% — редко
+      else if rr < 0.40 then
+        PirateShipClass := scCobraMk3    // 20% — элитный, высокий рейтинг
+      else
+        PirateShipClass := scAspMk2;     // 60% — основной пират
+
+      AI := TAiShip.Create(Engine, PirateShipClass);
+      AI.ShipType := Pirate;
+      AI.LaserColor := RED;
+      case PirateShipClass of
+        scFerdelance: AI.LaserClass := lcBeam;
+        scKrait:      AI.LaserClass := TShipLaserClass(GetRandomValue(0, 2));
+      else
+        AI.LaserClass := lcPulse;
+      end;
+      AI.ClearPatrolPoints;
+      SpawnDist := 800 + Random(200);
+      SpawnAngle := Random * 2 * PI;
+      SpawnPolar := ArcCos(2 * Random - 1);
+      SpawnPos := Vector3Create(
+        Sin(SpawnPolar) * Cos(SpawnAngle),
+        Cos(SpawnPolar),
+        Sin(SpawnPolar) * Sin(SpawnAngle)
+      );
+      AI.Position := Vector3Add(Planet.Position, Vector3Scale(SpawnPos, SpawnDist));
+      for k := 0 to High(PatrolPoints) do
+        AI.AddPatrolPoint(PatrolPoints[k]);
+      AI.AddPatrolPoint(Station.ToPoint);
+      AI.JumpToPatrolPoint(0);
+      AI.MaxSpeed := 25;
+      case PirateShipClass of
+        scCobraMk3:   AI.ShipRaiting := Deadly;
+        scFerdelance: AI.ShipRaiting := Dangerous;
+        scKrait:      AI.ShipRaiting := Poor;
+      else
+        AI.ShipRaiting := Competent;
+      end;
+
+      // Сохраняем группу
+      SetLength(AllPirates, PirateGroupCount + 1);
+      AllPirates[PirateGroupCount] := AI;
+      SetLength(AllPiratePatrols, PirateGroupCount + 1);
+      SetLength(AllPiratePatrols[PirateGroupCount], Length(PatrolPoints));
+      for k := 0 to High(PatrolPoints) do
+        AllPiratePatrols[PirateGroupCount][k] := PatrolPoints[k];
+      SetLength(AllCompanions, PirateGroupCount + 1);
+      SetLength(AllCompanions[PirateGroupCount], 0);
+
+      // 0-2 напарника с тем же маршрутом
+      CompanionCount := Random(3);
+      for j := 0 to CompanionCount - 1 do
+      begin
+        rr := GetRandomValue(0, 999) / 1000.0;
+        if rr < 0.05 then
+          PirateShipClass := scKrait
+        else if rr < 0.20 then
+          PirateShipClass := scFerdelance
+        else if rr < 0.40 then
+          PirateShipClass := scCobraMk3
+        else
+          PirateShipClass := scAspMk2;
+
+        AI := TAiShip.Create(Engine, PirateShipClass);
+        AI.ShipType := Pirate;
+        AI.LaserColor := RED;
+        case PirateShipClass of
+          scFerdelance: AI.LaserClass := lcBeam;
+          scKrait:      AI.LaserClass := TShipLaserClass(GetRandomValue(0, 2));
+        else
+          AI.LaserClass := lcPulse;
+        end;
+        AI.ClearPatrolPoints;
+        SpawnDist := 15 + Random(25);
+        SpawnAngle := Random * 2 * PI;
+        SpawnPolar := ArcCos(2 * Random - 1);
+        SpawnPos := Vector3Create(
+          Sin(SpawnPolar) * Cos(SpawnAngle),
+          Cos(SpawnPolar),
+          Sin(SpawnPolar) * Sin(SpawnAngle)
+        );
+        AI.Position := Vector3Add(AllPirates[PirateGroupCount].Position, Vector3Scale(SpawnPos, SpawnDist));
+        for k := 0 to High(PatrolPoints) do
+          AI.AddPatrolPoint(PatrolPoints[k]);
+        AI.AddPatrolPoint(Station.ToPoint);
+        AI.JumpToPatrolPoint(0);
+        AI.MaxSpeed := 25;
+        case PirateShipClass of
+          scCobraMk3:   AI.ShipRaiting := Deadly;
+          scFerdelance: AI.ShipRaiting := Dangerous;
+          scKrait:      AI.ShipRaiting := Poor;
+        else
+          AI.ShipRaiting := Average;
+        end;
+        SetLength(AllCompanions[PirateGroupCount], Length(AllCompanions[PirateGroupCount]) + 1);
+        AllCompanions[PirateGroupCount][High(AllCompanions[PirateGroupCount])] := AI;
+      end;
+
+      PirateGroupCount := PirateGroupCount + 1;
+    end;
+
+    // Переносим группу пиратов чей маршрут ближе всего к игроку
+    if (PirateGroupCount > 0) and Assigned(PlayerShip) then
+    begin
+      BestGroup := 0;
+      BestPoint := 0;
+      BestDist := 1e30;
+      for i := 0 to PirateGroupCount - 1 do
+      begin
+        for j := 0 to High(AllPiratePatrols[i]) do
+        begin
+          d := Vector3Distance(PlayerShip.Position, AllPiratePatrols[i][j]);
+          if d < BestDist then
+          begin
+            BestDist := d;
+            BestGroup := i;
+            BestPoint := j;
+          end;
+        end;
+      end;
+      // Переносим базового пирата на ближайшую точку маршрута
+      AI := AllPirates[BestGroup];
+      AI.ClearPatrolPoints;
+      for k := 0 to High(AllPiratePatrols[BestGroup]) do
+        AI.AddPatrolPoint(AllPiratePatrols[BestGroup][k]);
+      AI.AddPatrolPoint(Station.ToPoint);
+      AI.JumpToPatrolPoint(BestPoint);
+      // Переносим напарников рядом с базовым
+      for j := 0 to High(AllCompanions[BestGroup]) do
+      begin
+        AI := AllCompanions[BestGroup][j];
+        AI.ClearPatrolPoints;
+        for k := 0 to High(AllPiratePatrols[BestGroup]) do
+          AI.AddPatrolPoint(AllPiratePatrols[BestGroup][k]);
+        AI.AddPatrolPoint(Station.ToPoint);
+        AI.JumpToPatrolPoint(BestPoint);
+        SpawnDist := 15 + Random(25);
+        SpawnAngle := Random * 2 * PI;
+        SpawnPolar := ArcCos(2 * Random - 1);
+        SpawnPos := Vector3Create(
+          Sin(SpawnPolar) * Cos(SpawnAngle),
+          Cos(SpawnPolar),
+          Sin(SpawnPolar) * Sin(SpawnAngle)
+        );
+        AI.Position := Vector3Add(AllPirates[BestGroup].Position, Vector3Scale(SpawnPos, SpawnDist));
+      end;
+    end;
+
+    // --- Хермит вдоль пиратского маршрута ---
+    if Hermit = nil then
+    begin
+      Hermit := TSpaceStation.Create(Engine, stcHermit);
+      HermitDist := 800 + Random(200);
+      Hermit.Position := Vector3Add(Planet.Position,
+        Vector3Scale(StationDir, HermitDist));
+      Hermit.Update(0.016);
+      if DockTriggerHermit = nil then
+      begin
+        DockTriggerHermit := TStationDockTrigger.Create(Engine);
+        DockTriggerHermit.Position := Hermit.Position;
+        DockTriggerHermit.SphereRadius := 3.0;
+      end;
+      ClusterCount := 8 + Random(8);
+      for i := 0 to ClusterCount - 1 do
+      begin
+        SpawnAngle := Random * 2 * PI;
+        SpawnPolar := ArcCos(2 * Random - 1);
+        SpawnDist := 30 + Random(80);
+        SpawnPos := Vector3Create(
+          Sin(SpawnPolar) * Cos(SpawnAngle),
+          Cos(SpawnPolar),
+          Sin(SpawnPolar) * Sin(SpawnAngle)
+        );
+        Position := Vector3Add(Hermit.Position, Vector3Scale(SpawnPos, SpawnDist));
+        TAsteroid.Create(Engine, 1 + Random(4), Position);
+      end;
+    end;
+
+    // --- Трейдеры (вокруг станции, 200-600) ---
+    for i := 0 to TraderCount - 1 do
+    begin
+      rr := GetRandomValue(0, 999) / 1000.0;
+      if rr < 0.10 then
+        AI := TAiShip.Create(Engine, scFerdelance)  // 10% — редко
+      else if rr < 0.40 then
+        AI := TAiShip.Create(Engine, scCobraMk3)    // 30% — хороший
+      else
+        AI := TAiShip.Create(Engine, scPython);      // 60% — основной
+
       AI.ShipType := Traider;
       AI.LaserColor := GREEN;
-      AI.LaserClass := lcMilitary;
+      case AI.ShipClass of
+        scFerdelance: AI.LaserClass := lcBeam;
+      else
+        AI.LaserClass := lcPulse;
+      end;
       AI.ClearPatrolPoints;
-      AI.Position := Vector3Create(
-        Station.Position.x + GetRandomValue(-500, 500),
-        Station.Position.y + GetRandomValue(-500, 500),
-        Station.Position.z + GetRandomValue(-500, 500)
+      SpawnDist := 200 + Random(400);
+      SpawnAngle := Random * 2 * PI;
+      SpawnPolar := ArcCos(2 * Random - 1);
+      SpawnPos := Vector3Create(
+        Sin(SpawnPolar) * Cos(SpawnAngle),
+        Cos(SpawnPolar),
+        Sin(SpawnPolar) * Sin(SpawnAngle)
       );
-      for j := 0 to 7 do
-        AI.AddPatrolPoint(Vector3Create(
-          Station.Position.x + GetRandomValue(-500, 500),
-          Station.Position.y + GetRandomValue(-500, 500),
-          Station.Position.z + GetRandomValue(-500, 500)
-        ));
+      AI.Position := Vector3Add(Station.Position, Vector3Scale(SpawnPos, SpawnDist));
+      for j := 0 to 5 do
+      begin
+        SpawnAngle := Random * 2 * PI;
+        SpawnPolar := ArcCos(2 * Random - 1);
+        SpawnDist := 150 + Random(500);
+        SpawnPos := Vector3Create(
+          Sin(SpawnPolar) * Cos(SpawnAngle),
+          Cos(SpawnPolar),
+          Sin(SpawnPolar) * Sin(SpawnAngle)
+        );
+        AI.AddPatrolPoint(Vector3Add(Station.Position, Vector3Scale(SpawnPos, SpawnDist)));
+      end;
       AI.AddPatrolPoint(Station.ToPoint);
-
-      AI.JumpToPatrolPoint(GetRandomValue(0,7));
-      AI.MaxSpeed := 25;// todo
+      AI.JumpToPatrolPoint(0);
+      AI.MaxSpeed := 25;
       AI.ShipRaiting := AboveAverage;
     end;
 
-    for i := 0 to 2 do
+    // --- Полиция (патрулирует рядом со станцией) ---
+    for i := 0 to PoliceCount - 1 do
     begin
       AI := TAiShip.Create(Engine, scViper);
       AI.ShipType := Police;
       AI.LaserColor := ColorCreate(128, 0, 255, 255);
-      AI.LaserClass := lcMilitary;
+      AI.LaserClass := lcBeamSpecial;
       AI.ClearPatrolPoints;
       AI.Position := Vector3Create(
         Station.Position.x + GetRandomValue(-50, 50),
@@ -213,14 +514,46 @@ begin
           Station.Position.y + GetRandomValue(-150, 150),
           Station.Position.z + GetRandomValue(-150, 150)
         ));
-      AI.MaxSpeed := 25;// todo
+      AI.JumpToPatrolPoint(0);
+
       AI.ShipRaiting := Competent;
+    end;
+
+    // --- Астероиды (редкие, ближе к планете 200-600) ---
+    for i := 0 to AsteroidCount - 1 do
+    begin
+      SpawnDist := 200 + Random(400);
+      SpawnAngle := Random * 2 * PI;
+      SpawnPolar := ArcCos(2 * Random - 1);
+      SpawnPos := Vector3Create(
+        Sin(SpawnPolar) * Cos(SpawnAngle),
+        Cos(SpawnPolar),
+        Sin(SpawnPolar) * Sin(SpawnAngle)
+      );
+      Position := Vector3Add(Planet.Position, Vector3Scale(SpawnPos, SpawnDist));
+      TAsteroid.Create(Engine, 1 + Random(4), Position);
+    end;
+
+    // --- Булыжники (ближе к планете, 200-800) ---
+    for i := 0 to BoulderCount - 1 do
+    begin
+      SpawnDist := 200 + Random(600);
+      SpawnAngle := Random * 2 * PI;
+      SpawnPolar := ArcCos(2 * Random - 1);
+      SpawnPos := Vector3Create(
+        Sin(SpawnPolar) * Cos(SpawnAngle),
+        Cos(SpawnPolar),
+        Sin(SpawnPolar) * Sin(SpawnAngle)
+      );
+      Position := Vector3Add(Planet.Position, Vector3Scale(SpawnPos, SpawnDist));
+      TBoulder.Create(Engine, 1 + Random(9), Position);
     end;
   end;
 
   if FRadioChatter = nil then
     FRadioChatter := TRadioChatter.Create('data/sound/radio/');
-
+  Engine.ShowCrosshair:= True;
+  Engine.ShowDust:= True;
   FSpaceGenerated := True;
 end;
 
@@ -234,6 +567,13 @@ begin
   FPoliceSpawnCooldown := 0.0;
   FLastPlanetIndex := -1;
   FCameFromStation := False;
+  FPendingGeneration := False;
+  FExitPending := False;
+  FCountdownActive := False;
+  FCountdownIndex := 0;
+  FCountdownDelay := 0.0;
+  FPrevHyperjumpPhase := 0;
+  FHideUI := False;
 
   Engine := TSpaceEngine.Create;
 
@@ -244,7 +584,7 @@ begin
 
   Camera := TSpaceCamera.Create(True, 50);
   SetMousePosition(GetScreenWidth div 2, GetScreenHeight div 2);
-  //Universe.SetCurrentPlanet(GetRandomValue(0, GALAXY_SIZE -1));
+  FHyperjump := THyperjumpEffect.Create;
   FInitDone := True;
   TraceLog(LOG_INFO,'TScreenSpace.Init completed');
 end;
@@ -252,6 +592,8 @@ end;
 procedure TScreenSpace.Shutdown;
 begin
   TraceLog(LOG_INFO,'TScreenSpace.Shutdown called');
+  FreeAndNil(FRadar);
+  FreeAndNil(FRearView);
   if Assigned(FRadioChatter) then
     FreeAndNil(FRadioChatter);
   if Assigned(Engine) then
@@ -260,6 +602,8 @@ begin
     NebulaSkybox.Free;
   if Assigned(Camera) then
     Camera.Free;
+  if Assigned(FHyperjump) then
+    FreeAndNil(FHyperjump);
 end;
 
 procedure TScreenSpace.Update(MoveCount: Single);
@@ -273,6 +617,8 @@ var
   ii: Integer;
 begin
   if not FInitDone then Exit;
+
+  UpdateBackgroundMusic;
 
   if FDockCooldown > 0 then
     FDockCooldown := FDockCooldown - MoveCount;
@@ -291,6 +637,17 @@ begin
 
   if Assigned(PlayerShip) and IsKeyReleased(KEY_L) then
     PlayerShip.EnableLight := not PlayerShip.EnableLight;
+
+  if Assigned(PlayerShip) and IsKeyDown(KEY_J) then
+  begin
+    if not PlayerShip.BoostActive then
+    begin
+      PlayerShip.ActivateBoost;
+      // PlaySound(CargoJet);
+    end;
+  end
+  else if Assigned(PlayerShip) and PlayerShip.BoostActive then
+    PlayerShip.DeactivateBoost;
 
   if IsKeyReleased(KEY_TAB) then
     ExitScreen(SCREEN_PLANETCHART);
@@ -320,7 +677,12 @@ begin
       begin
         TargetPlanet := -1;
         FLastPlanetIndex := Universe.GetCurrentPlanetIndex;
-        GenerateSpace(True);
+        FPendingGeneration := True;
+        FCountdownActive := True;
+        FCountdownIndex := 0;
+        FCountdownDelay := 0.0;
+        FHideUI := True;
+        Engine.ShowCrosshair := False;
       end;
     end;
   end;
@@ -350,18 +712,78 @@ begin
   if Assigned(NebulaSkybox) then
     NebulaSkybox.Update;
 
+  if Assigned(FHyperjump) then
+    FHyperjump.Update(MoveCount);
+
+  // Обратный отсчёт перед гиперпрыжком (таймер)
+  if FCountdownActive and FPendingGeneration then
+  begin
+    FCountdownDelay := FCountdownDelay + MoveCount;
+    if (FCountdownIndex < 6) and (FCountdownDelay >= 1.0) then
+    begin
+      PlaySound(CountdownSounds[FCountdownIndex]);
+      if FCountdownIndex = 4 then
+      begin
+        FBaseShowDust := Engine.ShowDust;
+        Engine.ShowDust := False;
+      end;
+      Inc(FCountdownIndex);
+      FCountdownDelay := 0.0;
+    end
+    else if (FCountdownIndex >= 6) and (FCountdownDelay >= 1.0) then
+    begin
+      FCountdownActive := False;
+      FHyperjump.StartEntry;
+    end;
+  end
+  else if FPendingGeneration and (not FCountdownActive) and (FHyperjump.Phase = hjpIdle) then
+  begin
+    FPendingGeneration := False;
+    GenerateSpace(True, False);
+    FExitPending := True;
+  end;
+
+  if FExitPending and (FHyperjump.Phase = hjpIdle) then
+  begin
+    FExitPending := False;
+    FHyperjump.StartExit;
+  end;
+
+  // Звук завершения выхода
+  if (FPrevHyperjumpPhase = 2) and (FHyperjump.Phase = hjpIdle) then
+  begin
+    FHideUI := False;
+    Engine.ShowCrosshair := True;
+    Engine.ShowDust := FBaseShowDust;
+    if Random(2) = 0 then
+      PlaySound(CountdownSounds[6])
+    else
+      PlaySound(CountdownSounds[7]);
+  end;
+  FPrevHyperjumpPhase := Ord(FHyperjump.Phase);
+
+  if Assigned(FHyperjump) then
+    FHyperjump.Apply;
+
   if Assigned(Engine) then
   begin
     Engine.Update(MoveCount, PlayerShip.Position);
     Engine.ClearDeadActor;
     Engine.Collision;
-    Engine.ApplyInputToShip(PlayerShip, 0.2);
+    if FHideUI then
+    begin
+      PlayerShip.InputForward := 0.3;
+      PlayerShip.InputLeft := 0.0;
+      PlayerShip.InputUp := 0.0;
+    end
+    else
+      Engine.ApplyInputToShip(PlayerShip, 0.2);
   end;
 
   if Assigned(Engine) and Assigned(Station) then
   begin
     FPoliceSpawnCooldown := FPoliceSpawnCooldown - MoveCount;
-    if FPoliceSpawnCooldown <= 0 then
+    if (FPoliceSpawnCooldown <= 0) and Assigned(Engine) then
     begin
       ThreatCount := 0;
       PoliceCount := 0;
@@ -387,7 +809,7 @@ begin
         AI := TAiShip.Create(Engine, scViper);
         AI.ShipType := Police;
         AI.LaserColor := ColorCreate(128, 0, 255, 255);
-        AI.LaserClass := lcMilitary;
+        AI.LaserClass := lcBeam;
         AI.MaxSpeed := 25;
         AI.ShipRaiting := Competent;
         AI.AttackTarget(nil);
@@ -506,10 +928,16 @@ begin
   end
   else if Assigned(PlayerShip) and not PlayerShip.IsDead then
   begin
+    CameraPosition := Camera.GetPosition();
     Engine.Render(Camera, False, False, PlayerShip.Velocity, False);
-    PlayerShip.DrawUI;
-    if Assigned(FRadar) then
-      FRadar.Draw(Self.Camera);
+    if not FHideUI then
+    begin
+      PlayerShip.DrawUI;
+      if Assigned(FRadar) then
+        FRadar.Draw(Self.Camera);
+      if Assigned(FRearView) then
+        FRearView.Draw;
+    end;
   end
   else if Assigned(Engine) then
     Engine.Render(Camera, False, False, Vector3Zero, False);
@@ -524,10 +952,10 @@ begin
   TraceLog(LOG_INFO,'TScreenSpace.Show called');
 
   if not FSpaceGenerated then
-    GenerateSpace(True)
+    GenerateSpace(True, True)
   else if (FLastPlanetIndex >= 0) and
           (Universe.GetCurrentPlanetIndex <> FLastPlanetIndex) then
-    GenerateSpace(True)
+    GenerateSpace(True, false)
   else
     TraceLog(LOG_INFO,'Space already generated, skipping GenerateSpace');
 

@@ -102,38 +102,18 @@ begin
 
   case StationClass of
     stcCoriolis:
-      begin
-        LoadModelFromFile('data/models/stations/coriolis.glb',
-        'data/models/stations/coriolis_collider.glb');
-       // EnhancedCollider :=CreateEnhancedColliderFromModel(EnhancedModel);// := ;
-      end;
+      LoadModelFromFile('data/models/stations/coriolis.glb', True);
 
     stcHermit:
-      begin
-        LoadModelFromFile('data/models/stations/hermit.glb',
-        'data/models/stations/hermit_collider.glb');
-       // ActorModel := StationHermit;
-       // EnhancedModel := HermitCollider;
-      end;
+      LoadModelFromFile('data/models/stations/hermit.glb', True);
 
     stcDodo:
-      begin
-        LoadModelFromFile('data/models/stations/dodo.glb',
-        'data/models/stations/dodo_collider.glb');
-       // ActorModel := StationDodo;
-       // EnhancedModel := DodoCollider;
-      end;
+      LoadModelFromFile('data/models/stations/dodo.glb', True);
 
     stcIco:
-      begin
-       LoadModelFromFile('data/models/stations/ico.glb',
-        'data/models/stations/ico_collider.glb');
-      //  ActorModel := StationIco;
-       // EnhancedModel := IcoCollider;
-      end;
+      LoadModelFromFile('data/models/stations/ico.glb', True);
   end;
 
-  //EnhancedCollider := CreateEnhancedColliderFromModel(EnhancedModel);
   FStationClass := StationClass;
   ColliderType :=  ctMesh;
 
@@ -202,6 +182,7 @@ var
 begin
   for i := 0 to MAX_IMPACTS - 1 do
     FImpacts[i].Free;
+  R3D_UnloadMesh(FDebugSphere);
   inherited Destroy;
 end;
 
@@ -273,7 +254,7 @@ constructor TStationDockTrigger.Create(const AParent: TSpaceEngine);
 begin
   inherited Create(AParent);
   ColliderType := ctSphere;
-  SphereRadius := 5.5;
+  SphereRadius := 6.5;
   IsTrigger := True;
   IsStatic := True;
   DoCollision := False;

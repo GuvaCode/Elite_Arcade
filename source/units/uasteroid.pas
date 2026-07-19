@@ -117,7 +117,7 @@ begin
   FRandomRotate := Vector3Create(GetRandomValue(-1, 1), GetRandomValue(-1, 1), GetRandomValue(-1, 1) );
   FRandomRotateSpeed := GetRandomValue(1, 5);
 
-  LoadModelFromFile('data/models/objects/asteroid/asteroid_' + IntToStr(Number) + '.glb','');
+  LoadModelFromFile('data/models/objects/asteroid/asteroid_' + IntToStr(Number) + '.glb');
    CapsuleVector:=cvUp;
  case Number of
   1: begin
@@ -314,7 +314,7 @@ begin
   // Начальная скорость - небольшой случайный дрейф
   Velocity := Vector3Create(0, 0, 0);
 
-  LoadModelFromFile('data/models/objects/asteroid/boulder_' + IntToStr(Number) + '.glb','');
+  LoadModelFromFile('data/models/objects/asteroid/boulder_' + IntToStr(Number) + '.glb');
 
   case Number of
     1: begin

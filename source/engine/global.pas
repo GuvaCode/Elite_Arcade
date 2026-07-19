@@ -25,8 +25,9 @@ var
   Universe: TEliteUniverse;
   GameFont: TFont;
   ExpoTexture: TTexture;
-  PlanetTexture: array[0..36] of TTexture;
+  PlanetTexture: array[0..0] of TTexture;
   TargetPlanet: Integer;
+  CameraPosition: TVector3;  // Глобальная позиция камеры
 
 procedure UnloadTextures;
 procedure LoadFontWithPreset(var font: TFont; const fontPath: PChar; preset: Integer);
@@ -34,8 +35,15 @@ procedure LoadFontWithPreset(var font: TFont; const fontPath: PChar; preset: Int
 implementation
 
 procedure UnloadTextures;
+var i: Integer;
 begin
-  UnloadTexture(ExpoTexture);
+  for i := Low(PlanetTexture) to High(PlanetTexture) do
+    if PlanetTexture[i].Id > 0 then
+      UnloadTexture(PlanetTexture[i]);
+  if ExpoTexture.Id > 0 then
+    UnloadTexture(ExpoTexture);
+  if GameFont.texture.id > 0 then
+    UnloadFont(GameFont);
 end;
 
 procedure LoadFontWithRanges(var font: TFont; const fontPath: PChar; ranges: array of Integer);

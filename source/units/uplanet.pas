@@ -22,12 +22,15 @@ type
   private
     FPlanetMesh, FPlanetClodsMesh, FPlanetAtmosphereMesh: TR3D_Mesh;
     FPlanetMaterial, FPlanetClodsMaterial, FPlanetAtmosphereMaterial: TR3D_Material;
+    FPlanetShader: PR3D_SurfaceShader;
+    FPlanetType: Integer;
     FRings: Integer;
     FSlices: Integer;
+    FCloudAngle: Single;
     FAtmosphereColor: TColorB;
-    FImpacts: array[0..MAX_IMPACTS-1] of TLaserImpact;  // Пул эффектов
-    function SeedPlanet(inseed: integer): integer;
-    function GetFreeImpact: TLaserImpact;  // Получить свободный эффект
+    FcamDist: Single;
+    FImpacts: array[0..MAX_IMPACTS-1] of TLaserImpact;
+    function GetFreeImpact: TLaserImpact;
   public
     constructor Create(const AParent: TSpaceEngine; Index: integer); reintroduce;
     destructor Destroy; override;
@@ -47,118 +50,95 @@ uses uSpaceShip;
 { TPlanet }
 
 procedure TPlanet.SetPlanetIndex(indx: Integer);
-var PlanetNumber, i: integer;
+var i: integer;
+  val: integer;
+  t: single;
 begin
- //Scale := 1.0;
  DoCollision := True;
  AlignToHorizon := False;
  MaxSpeed := 0;
  IsStatic := True;
  ColliderType := ctSphere;
- SphereRadius := 120;
+ SphereRadius := 100;
  IsTrigger := True;
- FRings := 128;
- FSlices := 256;
- PlanetNumber := Self.SeedPlanet(indx);
- Position := Vector3Create(0, 0, 400);
- FPlanetMesh := R3D_GenMeshSphere(100, FRings, FSlices);
- FPlanetMaterial := R3D_MATERIAL_BASE();
- FPlanetMaterial.albedo.texture := PlanetTexture[PlanetNumber];
+ FRings := 64;
+ FSlices := 64;
+ Position := Vector3Create(0, 0, 0);
 
- FPlanetClodsMesh := R3D_GenMeshSphere(100.5, FRings, FSlices);
+ FPlanetType := Ord(Universe.GetPlanetType(indx));
+
+ FPlanetMesh := R3D_GenMeshSphere(80, FRings, FSlices);
+ FPlanetMaterial := R3D_MATERIAL_BASE();
+
+ // Загружаем процедурный шейдер вместо текстуры
+ FPlanetShader := R3D_LoadSurfaceShader(PAnsiChar(shaderPathPlanet));
+ if FPlanetShader <> nil then
+ begin
+   FPlanetMaterial.shader := FPlanetShader;
+   val := FPlanetType;
+   R3D_SetSurfaceShaderUniform(FPlanetShader, 'planetType', @val);
+   t := 0.0;
+   R3D_SetSurfaceShaderUniform(FPlanetShader, 'u_time', @t);
+ end;
+
+ FPlanetClodsMesh := R3D_GenMeshSphere(80.5, FRings, FSlices);
  FPlanetClodsMaterial := R3D_MATERIAL_BASE();
  FPlanetClodsMaterial.transparencyMode := R3D_TRANSPARENCY_ALPHA;
- FPlanetClodsMaterial.albedo.texture := PlanetTexture[36];
+ FPlanetClodsMaterial.albedo.texture := PlanetTexture[0];
  FPlanetClodsMaterial.albedo.color := ColorCreate(255, 255, 255, 255);
 
- FPlanetAtmosphereMesh := R3D_GenMeshSphere(120, FRings, FSlices);
+ FPlanetAtmosphereMesh := R3D_GenMeshSphere(100, FRings, FSlices);
  FPlanetAtmosphereMaterial := R3D_MATERIAL_BASE();
  FPlanetAtmosphereMaterial.transparencyMode := R3D_TRANSPARENCY_ALPHA;
  FPlanetAtmosphereMaterial.albedo.color := FAtmosphereColor;
- // Создаем пул эффектов
-for i := 0 to MAX_IMPACTS - 1 do
-begin
- FImpacts[i] := TLaserImpact.Create(0.05, False);
- FImpacts[i].UseFullSphere := False;
- FImpacts[i].SpeedMultiplier := 0.05;
- FImpacts[i].ParticleColor := WHITE;
-//  FImpacts[i].Active := False;  // Изначально неактивны
-end;
+
+ for i := 0 to MAX_IMPACTS - 1 do
+ begin
+  FImpacts[i] := TLaserImpact.Create(0.05, False);
+  FImpacts[i].UseFullSphere := False;
+  FImpacts[i].SpeedMultiplier := 0.05;
+  FImpacts[i].ParticleColor := WHITE;
+ end;
 
 end;
 
 procedure TPlanet.OnCollision(const Actor: TSpaceActor);
 var
+  Ship: TSpaceShip;
   Impact: TLaserImpact;
-  velDir: TVector3;
-  speed: Single;
+  speed, speedFactor: Single;
+  count, i: Integer;
 begin
   inherited OnCollision(Actor);
 
   if not (Actor is TSpaceShip) then Exit;
 
-  // Направление пламени — ПРОТИВ скорости (назад, за кораблём)
+  Ship := Actor as TSpaceShip;
   speed := Vector3Length(Actor.Velocity);
-  if speed < 0.1 then
-    velDir := Vector3Negate(Actor.GetForward())
-  else
-    velDir := Vector3Negate(Vector3Normalize(Actor.Velocity));
+  speedFactor := Clamp(speed / 10.0, 0.5, 3.0);
 
-  // Основное пламя — оранжевое, медленное, тянется за кораблём
-  Impact := GetFreeImpact;
-  if Impact <> nil then
+  // Активируем нагрев обшивки
+  Ship.SetInAtmosphere(True);
+
+  // Разброс мелких частиц по сфере — мало и мелко
+  count := Round(3 + 3 * speedFactor);
+  for i := 0 to 1 do
   begin
-    Impact.ParticleColor := ColorCreate(255, 140, 30, 255);
-    Impact.Brightness := 15.0;
-    Impact.SpeedMultiplier := 0.08;
-    Impact.UseFullSphere := False;
-    Impact.SpawnWithNormal(Actor.Position, velDir, 20);
+    Impact := GetFreeImpact;
+    if Impact <> nil then
+    begin
+      if i = 0 then
+        Impact.ParticleColor := ColorCreate(255, 180, 60, 255)  // оранжевые искры
+      else
+        Impact.ParticleColor := ColorCreate(255, 100, 20, 255); // красное тление
+      Impact.Brightness := 6.0 + 3.0 * speedFactor;
+      Impact.SpeedMultiplier := 0.08 + 0.03 * speedFactor;
+      Impact.UseFullSphere := True;
+      Impact.Spawn(Actor.Position, count);
+    end;
   end;
 
-  // Ядро пламени — жёлтое, быстрее
-  Impact := GetFreeImpact;
-  if Impact <> nil then
-  begin
-    Impact.ParticleColor := ColorCreate(255, 220, 80, 255);
-    Impact.Brightness := 20.0;
-    Impact.SpeedMultiplier := 0.12;
-    Impact.UseFullSphere := False;
-    Impact.SpawnWithNormal(Actor.Position, velDir, 12);
-  end;
-
-  // Горячая точка — белая, у корпуса
-  Impact := GetFreeImpact;
-  if Impact <> nil then
-  begin
-    Impact.ParticleColor := ColorCreate(255, 255, 220, 255);
-    Impact.Brightness := 25.0;
-    Impact.SpeedMultiplier := 0.04;
-    Impact.UseFullSphere := False;
-    Impact.SpawnWithNormal(Actor.Position, velDir, 8);
-  end;
-
-  // Красные края — медленные, тлеющие
-  Impact := GetFreeImpact;
-  if Impact <> nil then
-  begin
-    Impact.ParticleColor := ColorCreate(180, 40, 5, 255);
-    Impact.Brightness := 8.0;
-    Impact.SpeedMultiplier := 0.05;
-    Impact.UseFullSphere := False;
-    Impact.SpawnWithNormal(Actor.Position, velDir, 10);
-  end;
-
-  (Actor as TSpaceShip).ApplyDamage(0.3, Actor);
-end;
-
-function TPlanet.SeedPlanet(inseed: integer): integer;
-begin
-   // Ограничиваем входной диапазон
-  if inseed < 0 then inseed := 0;
-  if inseed > 256 then inseed := 256;
-
-  // Простая хеш-функция для равномерного распределения 0..256 -> 0..35
-  Result := (inseed * 12345 + 6789) mod 36;
+  Ship.ApplyDamage(0.15 + 0.025 * speed, Actor);
 end;
 
 function TPlanet.GetFreeImpact: TLaserImpact;
@@ -184,12 +164,19 @@ var i: integer;
 begin
   inherited Create(AParent);
   FAtmosphereColor := ColorCreate(255, 255, 255, 1);
+  FCloudAngle := 0.0;
   SetPlanetIndex(Index);
   ShipType := Planet;
 end;
 
 destructor TPlanet.Destroy;
+var
+  i: Integer;
 begin
+  for i := Low(FImpacts) to High(FImpacts) do
+    FImpacts[i].Free;
+  if FPlanetShader <> nil then
+    R3D_UnloadSurfaceShader(FPlanetShader);
   R3D_UnloadMesh(FPlanetMesh);
   R3D_UnloadMesh(FPlanetClodsMesh);
   R3D_UnloadMesh(FPlanetAtmosphereMesh);
@@ -197,23 +184,38 @@ begin
 end;
 
 procedure TPlanet.Render;
-var i: integer;
+var
+  i: Integer;
+
 begin
-  R3D_DrawMeshEx(FPlanetMesh, FPlanetMATERIAL, Position, self.Rotation, vector3Create(1.0,1.0,1.0) );
-  R3D_DrawMeshEx(FPlanetClodsMesh, FPlanetClodsMaterial, Position,QuaternionInvert(self.Rotation), vector3Create(1.0,1.0,1.0) );
-  R3D_DrawMesh(FPlanetAtmosphereMesh, FPlanetAtmosphereMaterial, Position, 1.0);
-   // Рендерим все активные эффекты
+  R3D_DrawMeshEx(FPlanetMesh, FPlanetMATERIAL, Position, self.Rotation, vector3Create(1.0,1.0,1.0));
+
+
+
+  //  R3D_DrawMeshEx(FPlanetClodsMesh, FPlanetClodsMaterial, Position, self.Rotation, vector3Create(1.0,1.0,1.0));
+    R3D_DrawMesh(FPlanetAtmosphereMesh, FPlanetAtmosphereMaterial, Position, 1.0);
+
+
   for i := 0 to MAX_IMPACTS - 1 do
     FImpacts[i].Draw();
 end;
 
 procedure TPlanet.Update(const DeltaTime: Single);
 var i: integer;
+    t: Single;
 begin
   inherited Update(DeltaTime);
-  RotateLocalEuler(Vector3Create(0, 1, 0), 0.5 * DeltaTime);
+  RotateLocalEuler(Vector3Create(0, 1, 0), 0.35 * DeltaTime);
+        // Облака и атмосфера только на близком расстоянии (<500)
+ // FcamDist := Vector3Distance(Position, CameraPosition);
 
-    // Обновляем все активные эффекты
+  // Обновляем время в шейдере
+  if (FPlanetShader <> nil) then
+  begin
+   t := GetTime() * 0.05; // скорость анимации поверхности
+   R3D_SetSurfaceShaderUniform(FPlanetShader, 'u_time', @t); //
+  end;
+
   for i := 0 to MAX_IMPACTS - 1 do
     FImpacts[i].Update(DeltaTime);
 end;

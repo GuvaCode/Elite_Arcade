@@ -327,9 +327,10 @@ begin
 
   FuelAmount := MaxBuy;
   R := RectangleCreate(OX + 16, Y, PANEL_W - 220, 22);
+  InfoText := Format('%d = %.1f LY = %s CR',
+    [FuelAmount, FuelAmount / 10.0, FormatPrice(FuelAmount * FuelCost)]);
   GuiSliderBar(R, 'Fuel (0.1 LY)',
-    PChar(Format('%d = %.1f LY = %s CR',
-      [FuelAmount, FuelAmount / 10.0, FormatPrice(FuelAmount * FuelCost)])),
+    PChar(InfoText),
     @FuelAmount, 0, MaxBuy);
   Y += 40;
 

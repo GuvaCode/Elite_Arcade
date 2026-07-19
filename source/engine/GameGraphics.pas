@@ -64,6 +64,9 @@ type
     FAmbientEnergy: Single;       // Множитель яркости ambient-карты [0.1–5.0]
     FSkyBlur: Single;             // Размытие скайбокса [0.0–1.0]
 
+    { Музыка }
+    FMusicVolume: Single;         // Громкость фоновой музыки [0.0–1.0]
+
     function ClampContrast(V: Single): Single;
   public
     constructor Create;
@@ -105,6 +108,7 @@ type
     property SkyEnergy: Single read FSkyEnergy write FSkyEnergy;
     property AmbientEnergy: Single read FAmbientEnergy write FAmbientEnergy;
     property SkyBlur: Single read FSkyBlur write FSkyBlur;
+    property MusicVolume: Single read FMusicVolume write FMusicVolume;
   end;
 
 var
@@ -153,6 +157,7 @@ begin
   FSkyEnergy := 1.0;
   FAmbientEnergy := 1.0;
   FSkyBlur := 0.0;
+  FMusicVolume := 0.5;
 end;
 
 function TGameGraphics.ClampContrast(V: Single): Single;
@@ -290,6 +295,9 @@ begin
     node.Add('ambientEnergy', FAmbientEnergy);
     node.Add('skyBlur', FSkyBlur);
 
+    node := root.Add('audio');
+    node.Add('musicVolume', FMusicVolume);
+
     ForceDirectories(ExtractFilePath(APath));
     root.SaveToFile(APath);
   finally
@@ -386,6 +394,10 @@ begin
       if node.Find('ambientEnergy') <> nil then FAmbientEnergy := node.Find('ambientEnergy').AsNumber;
       if node.Find('skyBlur') <> nil then FSkyBlur := node.Find('skyBlur').AsNumber;
     end;
+
+    node := root.Find('audio');
+    if node <> nil then
+      if node.Find('musicVolume') <> nil then FMusicVolume := node.Find('musicVolume').AsNumber;
 
     Apply;
   finally

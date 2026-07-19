@@ -4,7 +4,8 @@ interface
 
 uses
   SpaceEngine, Math,
-  raylib, rayMath;
+  raylib, rayMath,
+  radarshader;
 
 type
   TWorldLabel = record
@@ -24,6 +25,10 @@ type
     FZoomLevel: Integer;
     FRadarColor: TColorB;
     FVisibleObjects: array of TWorldLabel;
+    FShader: TShader;
+    FEllipseLoc, FColorLoc: Integer;
+    FShadowRadiusLoc, FShadowOffsetLoc, FShadowScaleLoc, FShadowColorLoc: Integer;
+    FBorderThicknessLoc, FBorderColorLoc: Integer;
 
     procedure DrawScannerGrid(cx, cy: Integer; ww, hh: Single; cameraFovy: Single);
     procedure DrawCompass(cx, cy: Integer; compassSize: Single);
@@ -66,10 +71,21 @@ begin
   FZoomLevel := 1;
   FRadarColor := ColorCreate(0, 200, 0, 200);
   SetLength(FVisibleObjects, 0);
+
+  FShader := LoadShaderFromMemory(nil, PChar(RADAR_BG_SHADER_FS));
+  FEllipseLoc := GetShaderLocation(FShader, 'ellipse');
+  FColorLoc := GetShaderLocation(FShader, 'color');
+  FShadowRadiusLoc := GetShaderLocation(FShader, 'shadowRadius');
+  FShadowOffsetLoc := GetShaderLocation(FShader, 'shadowOffset');
+  FShadowScaleLoc := GetShaderLocation(FShader, 'shadowScale');
+  FShadowColorLoc := GetShaderLocation(FShader, 'shadowColor');
+  FBorderThicknessLoc := GetShaderLocation(FShader, 'borderThickness');
+  FBorderColorLoc := GetShaderLocation(FShader, 'borderColor');
 end;
 
 destructor TRadar.Destroy;
 begin
+  UnloadShader(FShader);
   SetLength(FVisibleObjects, 0);
   inherited Destroy;
 end;
@@ -225,7 +241,7 @@ begin
   gridColor := FRadarColor;
   dimColor := ColorCreate(gridColor.r, gridColor.g, gridColor.b, 90);
 
-  DrawEllipseLines(cx, cy, Round(ww), Round(hh), ColorCreate(gridColor.r, gridColor.g, gridColor.b, 255));
+
 
   DrawLine(Round(cx - ww), Round(cy), Round(cx + ww), Round(cy),
     ColorCreate(gridColor.r, gridColor.g, gridColor.b, 140));
@@ -293,8 +309,18 @@ var
   blipColor, circleColor: TColorB;
   w1, w3, h1, h3: Single;
   blipRadius: Single;
+  sw, sh: Integer;
+  ellipseValues: array[0..3] of Single;
+  colorValues: array[0..3] of Single;
+  borderColorValues: array[0..3] of Single;
+  shadowColorValues: array[0..3] of Single;
+  shadowOffsetValues: array[0..1] of Single;
+  shadowRadiusVal, shadowScaleVal, borderThicknessVal: Single;
 begin
   if FPlanet = nil then Exit;
+
+  sw := GetScreenWidth;
+  sh := GetScreenHeight;
 
   rel := Vector3Subtract(FPlanet.Position, FPlayer.Position);
   dist := Vector3Length(rel);
@@ -312,7 +338,43 @@ begin
   h1 := compassSize * 0.125;
   h3 := compassSize * 0.375;
 
-  DrawCircleLines(cx, cy, Round(compassSize), FRadarColor);
+  // Compass background ellipse via shader
+  ellipseValues[0] := Single(cx);
+  ellipseValues[1] := Single(sh - cy);
+  ellipseValues[2] := Single(compassSize);
+  ellipseValues[3] := Single(compassSize);
+  SetShaderValue(FShader, FEllipseLoc, @ellipseValues[0], SHADER_UNIFORM_VEC4);
+
+  colorValues[0] := 0.0;
+  colorValues[1] := 0.0;
+  colorValues[2] := 0.0;
+  colorValues[3] := 0.55;
+  SetShaderValue(FShader, FColorLoc, @colorValues[0], SHADER_UNIFORM_VEC4);
+
+  shadowColorValues[0] := 0.0;
+  shadowColorValues[1] := 0.0;
+  shadowColorValues[2] := 0.0;
+  shadowColorValues[3] := 0.4;
+  SetShaderValue(FShader, FShadowColorLoc, @shadowColorValues[0], SHADER_UNIFORM_VEC4);
+  shadowRadiusVal := 6.0;
+  SetShaderValue(FShader, FShadowRadiusLoc, @shadowRadiusVal, SHADER_UNIFORM_FLOAT);
+  shadowOffsetValues[0] := 0.0;
+  shadowOffsetValues[1] := 0.0;
+  SetShaderValue(FShader, FShadowOffsetLoc, @shadowOffsetValues[0], SHADER_UNIFORM_VEC2);
+  shadowScaleVal := 1.0;
+  SetShaderValue(FShader, FShadowScaleLoc, @shadowScaleVal, SHADER_UNIFORM_FLOAT);
+
+  borderColorValues[0] := Single(FRadarColor.r) / 255.0;
+  borderColorValues[1] := Single(FRadarColor.g) / 255.0;
+  borderColorValues[2] := Single(FRadarColor.b) / 255.0;
+  borderColorValues[3] := 0.8;
+  SetShaderValue(FShader, FBorderColorLoc, @borderColorValues[0], SHADER_UNIFORM_VEC4);
+  borderThicknessVal := 1.5;
+  SetShaderValue(FShader, FBorderThicknessLoc, @borderThicknessVal, SHADER_UNIFORM_FLOAT);
+
+  BeginShaderMode(FShader);
+    DrawRectangle(0, 0, sw, sh, WHITE);
+  EndShaderMode();
 
   DrawLine(Round(cx - w1), cy, Round(cx - w3), cy,
     ColorCreate(FRadarColor.r, FRadarColor.g, FRadarColor.b, 128));
@@ -409,13 +471,23 @@ var
   centerX, centerY: Integer;
   radiusX, radiusY: Integer;
   ww, hh, zFactor, yFactor, upscale: Single;
+  ellipseValues: array[0..3] of Single;
+  colorValues: array[0..3] of Single;
+  shadowColorValues: array[0..3] of Single;
+  borderColorValues: array[0..3] of Single;
+  shadowOffsetValues: array[0..1] of Single;
+  sw, sh: Integer;
+  shadowRadiusVal, shadowScaleVal, borderThicknessVal: Single;
 begin
   if (FPlayer = nil) or (FEngine = nil) then Exit;
 
   Update(Camera);
 
-  centerX := GetScreenWidth - FRadarSize div 2 - FRadarMargin;
-  centerY := GetScreenHeight - (FRadarSize div 4) - FRadarMargin;
+  sw := GetScreenWidth;
+  sh := GetScreenHeight;
+
+  centerX := sw - FRadarSize div 2 - FRadarMargin;
+  centerY := sh - (FRadarSize div 4) - FRadarMargin;
   radiusX := FRadarSize div 2;
   radiusY := FRadarSize div 4;
 
@@ -426,10 +498,48 @@ begin
   yFactor := 1.0 - Sqrt(zFactor);
   upscale := ww / FMaxRange;
 
-  DrawEllipse(centerX, centerY, radiusX, radiusY, ColorCreate(0, 0, 0, 100));
+  // Ellipse: (centerX, centerY, radiusX, radiusY) in screen coords
+  // Flip Y for shader (gl_FragCoord is bottom-up)
+  ellipseValues[0] := Single(centerX);
+  ellipseValues[1] := Single(sh - centerY);
+  ellipseValues[2] := Single(radiusX);
+  ellipseValues[3] := Single(radiusY);
+  SetShaderValue(FShader, FEllipseLoc, @ellipseValues[0], SHADER_UNIFORM_VEC4);
+
+  colorValues[0] := 0.0;
+  colorValues[1] := 0.0;
+  colorValues[2] := 0.0;
+  colorValues[3] := 0.55;
+  SetShaderValue(FShader, FColorLoc, @colorValues[0], SHADER_UNIFORM_VEC4);
+
+  shadowColorValues[0] := 0.0;
+  shadowColorValues[1] := 0.0;
+  shadowColorValues[2] := 0.0;
+  shadowColorValues[3] := 0.6;
+  SetShaderValue(FShader, FShadowColorLoc, @shadowColorValues[0], SHADER_UNIFORM_VEC4);
+  shadowRadiusVal := 6.0;
+  SetShaderValue(FShader, FShadowRadiusLoc, @shadowRadiusVal, SHADER_UNIFORM_FLOAT);
+  shadowOffsetValues[0] := 0.0;
+  shadowOffsetValues[1] := 0.0;
+  SetShaderValue(FShader, FShadowOffsetLoc, @shadowOffsetValues[0], SHADER_UNIFORM_VEC2);
+  shadowScaleVal := 1.0;
+  SetShaderValue(FShader, FShadowScaleLoc, @shadowScaleVal, SHADER_UNIFORM_FLOAT);
+
+  borderColorValues[0] := Single(FRadarColor.r) / 255.0;
+  borderColorValues[1] := Single(FRadarColor.g) / 255.0;
+  borderColorValues[2] := Single(FRadarColor.b) / 255.0;
+  borderColorValues[3] := 0.7;
+  SetShaderValue(FShader, FBorderColorLoc, @borderColorValues[0], SHADER_UNIFORM_VEC4);
+  borderThicknessVal := 2.0;
+  SetShaderValue(FShader, FBorderThicknessLoc, @borderThicknessVal, SHADER_UNIFORM_FLOAT);
+
+  BeginShaderMode(FShader);
+    DrawRectangle(0, 0, sw, sh, WHITE);
+  EndShaderMode();
+
   DrawScannerGrid(centerX, centerY, ww, hh, Camera.GetFovy);
   DrawLollipops(centerX, centerY, ww, hh, zFactor, yFactor, upscale);
-  DrawCompass(centerX - radiusX - 30, centerY, 18);
+  DrawCompass(centerX - radiusX - 40, centerY, 18);
 end;
 
 end.

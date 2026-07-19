@@ -124,6 +124,57 @@ const
   ;
 
 
+  RADAR_BG_SHADER_FS =
+  '#version 330' + #10 +
+  '' + #10 +
+  'in vec2 fragTexCoord;' + #10 +
+  'in vec4 fragColor;' + #10 +
+  '' + #10 +
+  'uniform sampler2D texture0;' + #10 +
+  'uniform vec4 colDiffuse;' + #10 +
+  '' + #10 +
+  'out vec4 finalColor;' + #10 +
+  '' + #10 +
+  'uniform vec4 ellipse;' + #10 +
+  'uniform vec4 color;' + #10 +
+  'uniform float shadowRadius;' + #10 +
+  'uniform vec2 shadowOffset;' + #10 +
+  'uniform float shadowScale;' + #10 +
+  'uniform vec4 shadowColor;' + #10 +
+  'uniform float borderThickness;' + #10 +
+  'uniform vec4 borderColor;' + #10 +
+  '' + #10 +
+  'float EllipseSDF(vec2 fragCoord, vec2 center, vec2 radii)' + #10 +
+  '{' + #10 +
+  '    vec2 d = (fragCoord - center) / radii;' + #10 +
+  '    return (length(d) - 1.0) * min(radii.x, radii.y);' + #10 +
+  '}' + #10 +
+  '' + #10 +
+  'void main()' + #10 +
+  '{' + #10 +
+  '    vec4 texelColor = texture(texture0, fragTexCoord);' + #10 +
+  '    vec2 fragCoord = gl_FragCoord.xy;' + #10 +
+  '' + #10 +
+  '    vec2 center = ellipse.xy;' + #10 +
+  '    vec2 radii = ellipse.zw;' + #10 +
+  '    float elSDF = EllipseSDF(fragCoord, center, radii);' + #10 +
+  '' + #10 +
+  '    vec2 shadowRadii = radii * shadowScale;' + #10 +
+  '    vec2 shadowCenter = center + shadowOffset;' + #10 +
+  '    float shadowSDF = EllipseSDF(fragCoord, shadowCenter, shadowRadii);' + #10 +
+  '' + #10 +
+  '    float elFactor = smoothstep(1.0, 0.0, elSDF);' + #10 +
+  '    float shadowFactor = smoothstep(shadowRadius, 0.0, shadowSDF);' + #10 +
+  '    float borderFactor = smoothstep(0.0, 1.0, elSDF + borderThickness) * elFactor;' + #10 +
+  '' + #10 +
+  '    vec4 elColor = vec4(color.rgb, color.a * elFactor);' + #10 +
+  '    vec4 shadowCol = vec4(shadowColor.rgb, shadowColor.a * shadowFactor);' + #10 +
+  '    vec4 borderCol = vec4(borderColor.rgb, borderColor.a * borderFactor);' + #10 +
+  '' + #10 +
+  '    finalColor = mix(mix(shadowCol, elColor, elColor.a), borderCol, borderCol.a);' + #10 +
+  '}'
+  ;
+
 implementation
 
 end.

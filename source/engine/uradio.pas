@@ -57,6 +57,7 @@ var
   SR: TSearchRec;
   i: Integer;
   files: array of string;
+  logMsg: string;
 begin
   SetLength(files, 0);
   if FindFirst(FBasePath + '*.ogg', faAnyFile, SR) = 0 then
@@ -73,12 +74,19 @@ begin
   begin
     FSounds[i] := LoadSound(PChar(files[i]));
     if FSounds[i].frameCount > 0 then
-      TraceLog(LOG_INFO, PChar('Radio: loaded ' + files[i]))
+    begin
+      logMsg := 'Radio: loaded ' + files[i];
+      TraceLog(LOG_INFO, PChar(logMsg));
+    end
     else
-      TraceLog(LOG_WARNING, PChar('Radio: failed to load ' + files[i]));
+    begin
+      logMsg := 'Radio: failed to load ' + files[i];
+      TraceLog(LOG_WARNING, PChar(logMsg));
+    end;
   end;
 
-  TraceLog(LOG_INFO, PChar(Format('Radio: loaded %d/%d sounds', [FSoundCount, Length(files)])));
+  logMsg := Format('Radio: loaded %d/%d sounds', [FSoundCount, Length(files)]);
+  TraceLog(LOG_INFO, PChar(logMsg));
 end;
 
 procedure TRadioChatter.PickNextSound;
