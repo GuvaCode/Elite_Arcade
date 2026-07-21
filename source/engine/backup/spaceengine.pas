@@ -1114,11 +1114,14 @@ end;
 // Уничтожение актора
 destructor TSpaceActor.Destroy;
 begin
+  FreeEnhancedCollider(FEnhancedCollider);
   if FModel.meshCount > 0 then
     R3D_UnloadModel(FModel, True);
-  Engine.Remove(Self);
-  Engine.FDeadActorList.Remove(Self);
-
+  if FEngine <> nil then
+  begin
+    FEngine.Remove(Self);
+    FEngine.FDeadActorList.Remove(Self);
+  end;
   inherited Destroy;
 end;
 
@@ -1193,7 +1196,7 @@ begin
         Other.FVelocity := R3D_SlideVelocity(
           Other.FVelocity, sweepResult, @collisionNormal);
         Other.FVelocity := Vector3Add(Other.FVelocity,
-          Vector3Scale(collisionNormal, Vector3Length(Other.FVelocity) * 0.1));
+          Vector3Scale(collisionNormal, Vector3Length(Other.FVelocity) * 0.2));
         Other.UpdateCollider;
 
         Self.OnCollision(Other);
@@ -1229,7 +1232,7 @@ begin
         Self.FVelocity := R3D_SlideVelocity(
           Self.FVelocity, sweepResult, @collisionNormal);
         Self.FVelocity := Vector3Add(Self.FVelocity,
-          Vector3Scale(collisionNormal, Vector3Length(Self.FVelocity) * 0.1));
+          Vector3Scale(collisionNormal, Vector3Length(Self.FVelocity) * 0.2));
         Self.UpdateCollider;
 
         Self.OnCollision(Other);

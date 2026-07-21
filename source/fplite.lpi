@@ -53,10 +53,7 @@
       <Unit>
         <Filename Value="engine/hudbars.pas"/>
         <IsPartOfProject Value="True"/>
-      </Unit>
-      <Unit>
-        <Filename Value="engine/rearviewcamera.pas"/>
-        <IsPartOfProject Value="True"/>
+        <UnitName Value="HudBars"/>
       </Unit>
       <Unit>
         <Filename Value="engine/dust.pas"/>
@@ -117,7 +114,7 @@
     <SearchPaths>
       <IncludeFiles Value="$(ProjOutDir)"/>
       <Libraries Value="../binary"/>
-      <OtherUnitFiles Value=".;engine;screen;shaders;units;extra"/>
+      <OtherUnitFiles Value=".;engine;screen;shaders;units;extra;extra/gui"/>
       <UnitOutputDirectory Value="../temp/$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <CodeGeneration>

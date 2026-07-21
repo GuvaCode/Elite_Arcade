@@ -851,8 +851,8 @@ begin
     Ship.InputRollRight += Step;
 
   // --- Стрельба ---
-  if (IsKeyDown(KEY_LEFT_SHIFT)) or IsMouseButtonDown(MOUSE_BUTTON_LEFT) or
-     IsGamepadButtonDown(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN) then// or  // Кнопка A (Xbox) / X (PS)
+  if IsKeyDown(KEY_LEFT_SHIFT)  then //{or IsMouseButtonDown(MOUSE_BUTTON_LEFT)} or
+   //  IsGamepadButtonDown(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN) then// or  // Кнопка A (Xbox) / X (PS)
     { (gamepadRightTrigger > 0.5) then  // Или правый триггер для стрельбы  }
   begin
     if (Ship is TSpaceShip) then

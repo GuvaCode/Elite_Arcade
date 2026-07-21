@@ -1,0 +1,41 @@
+{
+  "background": "data/textures/background/Hangar.png",
+  "resources": [
+     {
+      "type": "sound",
+      "file": "data/sound/bgs-m_fx_engineup1.ogg",
+      "description": "Loading Space Sound...",
+      "target": "EngineUp"
+    },
+    {
+      "type": "sound",
+      "file": "data/sound/bgs-m_fx_enginedown1.ogg",
+      "description": "Loading Space Sound...",
+      "target": "EngineDown"
+    },
+    {
+      "type": "music",
+      "file": "data/sound/bgs-m_ambi_engine1.ogg",
+      "description": "Loading Space Sound...",
+      "target": "EngineAmbient"
+    },
+    {
+      "type": "sound",
+      "file": "data/sound/bgs-c_laser.ogg", 
+      "description": "Loading Space Sound...",
+      "target": "LaserSound"
+    },
+    {
+      "type": "sound",
+      "file": "data/sound/bgs-c_hit.ogg",
+      "description": "Loading Space Sound...",
+      "target": "ShipHit"
+    },
+    {
+      "type": "sound",
+      "file": "data/sound/bgs-c_laserhits.ogg",
+      "description": "Loading Space Sound...",
+      "target": "LaserHit"
+    }
+  ]
+}

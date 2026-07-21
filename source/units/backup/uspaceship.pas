@@ -5,14 +5,11 @@ unit uSpaceShip;
 interface
 
 uses
-  Classes, SysUtils, raylib, raymath, math, r3d, SpaceEngine, global, particles, GameSounds;
+  Classes, SysUtils, raylib, raymath, math, r3d, SpaceEngine, global, particles, GameSounds, HudBars, raygui;
 
 const
   MAX_IMPACTS = 16;
-  SHIELD_MAX_HEALTH = 100.0;      // Максимальное здоровье щита
-  SHIELD_RECHARGE_RATE = 15.0;    // Скорость восстановления щита в секунду
   SHIELD_RECHARGE_DELAY = 2.0;    // Задержка перед восстановлением после попадания
-  HULL_MAX_HEALTH = 100.0;        // Максимальное здоровье корпуса
   SHIELD_DAMAGE_REDUCTION = 0.8;  // Щит поглощает 80% урона
   SHIELD_COLOR_ACTIVE : TColorB = (r: 0; g: 121; b: 241; a: 255);   // Blue
   SHIELD_COLOR_DEPLETED: TColorB = (r: 230; g: 41; b: 55; a: 255);  // Красноватый цвет при низком щите
@@ -23,7 +20,7 @@ const
 
 const
   LASER_MAX_HEAT = 100.0;           // Максимальный перегрев
-  LASER_COOLDOWN_RATE = 8.0;       // Скорость охлаждения в секунду
+  LASER_COOLDOWN_RATE = 5.0;       // Скорость охлаждения в секунду
 
 const
   UI_BAR_WIDTH = 150;
@@ -36,7 +33,7 @@ const
 type
   TShipClass = (scCobraMk3, scAspMk2, scFerdelance, scKrait, scPython, scViper, scMissle);
   TShipRaiting =(Harmless, MostlyHarmless, Poor, Average, AboveAverage, Competent, Dangerous, Deadly, Elite);
-  TShipLaserClass = (lcPulse, lcBeam, lcMining, lcMilitary);
+  TShipLaserClass = (lcPulse, lcBeam,lcBeamSpecial, lcMining, lcMilitary);
 
   { TExplosionEffect - отдельный класс для взрыва }
   TExplosionEffect = class
@@ -69,6 +66,9 @@ type
     FShieldRechargeTimer: Single;    // Таймер задержки восстановления щита
     FShieldActive: Boolean;          // Активен ли щит
     FShieldColor: TColorB;           // Цвет щита для визуализации
+    FMaxShield: Single;              // Макс. щит (зависит от корабля)
+    FShieldRechargeRate: Single;     // Скорость восстановления щита
+    FMaxHull: Single;                // Макс. корпус (зависит от корабля)
 
     // Система смерти
     FDeathTimer: Single;              // Таймер эффекта смерти
@@ -144,6 +144,8 @@ type
     property LaserClass: TShipLaserClass read FLaserClass write FLaserClass;
     property LaserColor: TColorB read FLaserColor write SetLaserColor;
     property ShieldHealth: Single read FShieldHealth;
+    property MaxShield: Single read FMaxShield;
+    property MaxHull: Single read FMaxHull;
     property HullHealth: Single read FHullHealth write FHullHealth;
     property ShieldActive: Boolean read FShieldActive;
     property IsDying: Boolean read FIsDying;
@@ -336,17 +338,18 @@ begin
 
   // Параметры лазера по типу (как в oolite)
   case LaserClass of
-    lcPulse:    begin Damage := 15.0;  HeatPerShot := 7.0;  FireRate := 0.50; end;
-    lcBeam:     begin Damage := 6.0;   HeatPerShot := 3.2;  FireRate := 0.20; end;
-    lcMining:   begin Damage := 50.0;  HeatPerShot := 10.0; FireRate := 2.50; end;
-    lcMilitary: begin Damage := 12.0;  HeatPerShot := 4.25; FireRate := 0.20; end;
+    lcPulse:    begin Damage := 25.0;  HeatPerShot := 12.0;  FireRate := 0.75; end;
+    lcBeam:     begin Damage := 10.0;  HeatPerShot := 6.0;   FireRate := 0.35; end;
+    lcBeamSpecial: begin Damage := 22.0;  HeatPerShot := 6.0;   FireRate := 0.40; end;  // to-do
+    lcMining:   begin Damage := 80.0;  HeatPerShot := 16.0;  FireRate := 3.50; end;
+    lcMilitary: begin Damage := 20.0;  HeatPerShot := 8.0;   FireRate := 0.35; end;
   end;
 
   // Задержка от нагрева: при нагреве > 50% стрельба замедляется
   if FLaserHeat > 50 then
   begin
     HeatFactor := (FLaserHeat - 50) / 50;
-    CurrentDelay := FireRate * (1.0 + HeatFactor * 1.5);
+    CurrentDelay := FireRate * (1.0 + HeatFactor * 2.5);
   end
   else
     CurrentDelay := FireRate;
@@ -398,13 +401,13 @@ begin
   end;
 
   // Восстанавливаем щит
-  if (FShieldHealth < SHIELD_MAX_HEALTH) and (FShieldRechargeTimer <= 0) then
+  if (FShieldHealth < FMaxShield) and (FShieldRechargeTimer <= 0) then
   begin
-    FShieldHealth := FShieldHealth + (SHIELD_RECHARGE_RATE * DeltaTime);
+    FShieldHealth := FShieldHealth + (FShieldRechargeRate * DeltaTime);
 
-    if FShieldHealth >= SHIELD_MAX_HEALTH then
+    if FShieldHealth >= FMaxShield then
     begin
-      FShieldHealth := SHIELD_MAX_HEALTH;
+      FShieldHealth := FMaxShield;
       FShieldActive := True;
       FShieldColor := SHIELD_COLOR_ACTIVE;
     end
@@ -413,7 +416,7 @@ begin
       FShieldActive := True;
       // Обновляем цвет при восстановлении
       FShieldColor := ColorLerp(SHIELD_COLOR_DEPLETED, SHIELD_COLOR_ACTIVE,
-                                FShieldHealth / SHIELD_MAX_HEALTH);
+                                 FShieldHealth / FMaxShield);
     end;
   end;
 end;
@@ -565,7 +568,7 @@ begin
   if FShieldHealth > 0 then
   begin
     FShieldColor := ColorLerp(SHIELD_COLOR_DEPLETED, SHIELD_COLOR_ACTIVE,
-                              FShieldHealth / SHIELD_MAX_HEALTH);
+                              FShieldHealth / FMaxShield);
   end;
 end;
 
@@ -586,8 +589,8 @@ begin
   if not IsDead and not FIsDying then Exit;
 
   // Сбрасываем здоровье
-  FHullHealth := HULL_MAX_HEALTH;
-  FShieldHealth := SHIELD_MAX_HEALTH;
+  FHullHealth := FMaxHull;
+  FShieldHealth := FMaxShield;
   FShieldActive := True;
   FShieldColor := SHIELD_COLOR_ACTIVE;
   FShieldRechargeTimer := 0;
@@ -612,7 +615,7 @@ end;
 
 procedure TSpaceShip.RepairHull(Amount: Single);
 begin
-  FHullHealth := Min(FHullHealth + Amount, HULL_MAX_HEALTH);
+  FHullHealth := Min(FHullHealth + Amount, FMaxHull);
   if (FHullHealth > 0) and IsDead then
   begin
     Revive;
@@ -692,12 +695,6 @@ begin
   FShipClass := ShipClass_;
   FShipRaiting := Harmless;
   FEnergyTrail := 60.0;
-  // Инициализация щита и повреждений
-  FShieldHealth := SHIELD_MAX_HEALTH;
-  FHullHealth := HULL_MAX_HEALTH;
-  FShieldRechargeTimer := 0;
-  FShieldActive := True;
-  FShieldColor := SHIELD_COLOR_ACTIVE;
 
   // Инициализация переменных смерти
   FDeathTimer := 0;
@@ -716,6 +713,9 @@ begin
       CapsuleRadius := 0.3;
       FEngineIndex := 2;
       MaxSpeed := 35;
+      FMaxShield := 160;
+      FMaxHull := 256;
+      FShieldRechargeRate := 4.0;
     end;
 
     scAspMk2:
@@ -725,6 +725,9 @@ begin
       CapsuleRadius := 0.2;
       FEngineIndex := 2;
       MaxSpeed := 40;
+      FMaxShield := 192;
+      FMaxHull := 350;
+      FShieldRechargeRate := 4.0;
     end;
 
     scFerdelance:
@@ -734,6 +737,9 @@ begin
       CapsuleRadius := 0.2;
       FEngineIndex := 0;
       MaxSpeed := 30;
+      FMaxShield := 192;
+      FMaxHull := 150;
+      FShieldRechargeRate := 4.5;
     end;
 
     scKrait:
@@ -743,6 +749,9 @@ begin
       CapsuleRadius := 0.6;
       FEngineIndex := 0;
       MaxSpeed := 30;
+      FMaxShield := 192;
+      FMaxHull := 250;
+      FShieldRechargeRate := 2.5;
     end;
 
     scPython:
@@ -752,6 +761,9 @@ begin
       CapsuleRadius := 0.3;
       FEngineIndex := 1;
       MaxSpeed := 20;
+      FMaxShield := 224;
+      FMaxHull := 450;
+      FShieldRechargeRate := 2.5;
     end;
 
     scViper:
@@ -761,6 +773,10 @@ begin
       CapsuleRadius := 0.2;
       FEngineIndex := 1;
       MaxSpeed := 32;
+      LaserClass := lcBeamSpecial;
+      FMaxShield := 128;
+      FMaxHull := 180;
+      FShieldRechargeRate := 4.0;
     end;
 
     scMissle:
@@ -772,6 +788,13 @@ begin
       MaxSpeed := 32;
     end;
   end;
+
+  // Инициализация щита и повреждений (после установки FMaxShield)
+  FShieldHealth := FMaxShield;
+  FHullHealth := FMaxHull;
+  FShieldRechargeTimer := 0;
+  FShieldActive := True;
+  FShieldColor := SHIELD_COLOR_ACTIVE;
 
   // Настройки физики и движения
   //Scale := 1;
@@ -940,17 +963,17 @@ begin
     FShieldColor := SHIELD_COLOR_DEPLETED
   else if FShieldHealth > 0 then
     FShieldColor := ColorLerp(SHIELD_COLOR_DEPLETED, SHIELD_COLOR_ACTIVE,
-                              FShieldHealth / SHIELD_MAX_HEALTH);
+                              FShieldHealth / FMaxShield);
 end;
 
 procedure TSpaceShip.RepairShield(Amount: Single);
 begin
-  FShieldHealth := Min(FShieldHealth + Amount, SHIELD_MAX_HEALTH);
+  FShieldHealth := Min(FShieldHealth + Amount, FMaxShield);
   if FShieldHealth > 0 then
   begin
     FShieldActive := True;
     FShieldColor := ColorLerp(SHIELD_COLOR_DEPLETED, SHIELD_COLOR_ACTIVE,
-                              FShieldHealth / SHIELD_MAX_HEALTH);
+                              FShieldHealth / FMaxShield);
   end;
 end;
 
@@ -961,12 +984,12 @@ end;
 
 function TSpaceShip.GetShieldPercent: Single;
 begin
-  Result := FShieldHealth / SHIELD_MAX_HEALTH;
+  Result := FShieldHealth / FMaxShield;
 end;
 
 function TSpaceShip.GetHullPercent: Single;
 begin
-  Result := FHullHealth / HULL_MAX_HEALTH;
+  Result := FHullHealth / FMaxHull;
 end;
 
 function TSpaceShip.IsLaserOverheated: Boolean;
@@ -1175,138 +1198,72 @@ end;
 
 procedure TPlayerShip.DrawUI;
 var
-  ShieldPercent, HullPercent: Single;
-  SpeedPercent: Single;
-  LaserHeatPercent: Single;
-  ShieldBarWidth, HullBarWidth, SpeedBarWidth, LaserBarWidth: Integer;
   BarX, BarY: Integer;
-  ShieldColor: TColor;
-  HullColor: TColor;
-  SpeedColor: TColor;
-  LaserOverColor: TColor;
+  FontSize: Integer;
+  CurrentSpeed: Single;
   TextStr: string;
   TextPos: TVector2;
   TextSize: TVector2;
-  FontSize: Integer;
-  CurrentSpeed: Single;
-  BarHeight: Integer;
+  Bars: THudBars;
 begin
-  FontSize := FONT_SIZE;
-  BarHeight := 20;
-
-  ShieldPercent := GetShieldPercent;
-  HullPercent := GetHullPercent;
+  FontSize := 10;
   CurrentSpeed := GetSpeed() * 5;
-  SpeedPercent := CurrentSpeed / MaxSpeed;
-  LaserHeatPercent := GetLaserHeatPercent;
 
-  ShieldBarWidth := Min(Round(UI_BAR_WIDTH * ShieldPercent), UI_BAR_WIDTH);
-  HullBarWidth := Min(Round(UI_BAR_WIDTH * HullPercent), UI_BAR_WIDTH);
-  SpeedBarWidth := Min(Round(UI_BAR_WIDTH * SpeedPercent), UI_BAR_WIDTH);
-  LaserBarWidth := Min(Round(UI_BAR_WIDTH * LaserHeatPercent), UI_BAR_WIDTH);
+  BarX := UI_BAR_PADDING;
+  BarY := GetScreenHeight() - (UI_BAR_HEIGHT + UI_BAR_GAP) * 4 - UI_BAR_PADDING;
 
-  BarX := GetScreenWidth() - UI_BAR_WIDTH - UI_BAR_PADDING;
-  BarY := UI_BAR_MARGIN_TOP;
+  Bars := THudBars.Create;
+  try
+    Bars.DrawShieldBar(BarX, BarY, FShieldHealth, FMaxShield);
 
-  // Цвета для щита
-  if ShieldPercent > 0.6 then
-    ShieldColor := BLUE
-  else if ShieldPercent > 0.3 then
-    ShieldColor := ORANGE
-  else
-    ShieldColor := RED;
+    TextStr := Format('SHIELD: %.0f/%.0f', [FShieldHealth, FMaxShield]);
+    TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
+    TextPos := Vector2Create(BarX + 22, BarY + (UI_BAR_HEIGHT - TextSize.y) / 2);
+    DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+    GuiDrawIcon(202,Trunc(TextPos.x - 18),Trunc(TextPos.y - 4 ), 1, WHITE);
 
-  // Цвета для корпуса
-  if HullPercent > 0.6 then
-    HullColor := FORESTGREEN
-  else if HullPercent > 0.3 then
-    HullColor := ORANGE
-  else
-    HullColor := RED;
+    Bars.DrawHullBar(BarX, BarY + UI_BAR_HEIGHT + UI_BAR_GAP, FHullHealth, FMaxHull);
 
-  // Цвета для скорости
-  if SpeedPercent > 0.7 then
-    SpeedColor := RED
-  else if SpeedPercent > 0.4 then
-    SpeedColor := ORANGE
-  else
-    SpeedColor := FORESTGREEN;
+    TextStr := Format('HULL: %.0f/%.0f', [FHullHealth, FMaxHull]);
+    TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
+    TextPos := Vector2Create(BarX + 22, BarY + UI_BAR_HEIGHT + UI_BAR_GAP + (UI_BAR_HEIGHT - TextSize.y) / 2);  // barx+10
+    DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+    GuiDrawIcon(186,Trunc(TextPos.x - 18),Trunc(TextPos.y), 1, WHITE);
 
-  // ========== ПОЛОСКА ЩИТА ==========
-  DrawRectangle(BarX, BarY, UI_BAR_WIDTH, BarHeight, ColorCreate(40, 40, 40, 200));
-  if ShieldBarWidth > 0 then
-    DrawRectangle(BarX, BarY, ShieldBarWidth, BarHeight, ShieldColor);
-  DrawRectangleLines(BarX, BarY, UI_BAR_WIDTH, BarHeight, WHITE);
+    Bars.DrawSpeedBar(BarX, BarY + (UI_BAR_HEIGHT + UI_BAR_GAP) * 2, CurrentSpeed, MaxSpeed);
 
-  TextStr := Format('SHIELD: %.0f/%.0f', [FShieldHealth, SHIELD_MAX_HEALTH]);
-  TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
-  TextPos := Vector2Create(BarX + 10, BarY + (BarHeight - TextSize.y) / 2);
-  DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+    TextStr := Format('SPEED: %.1f / %.0f', [CurrentSpeed, MaxSpeed]);
+    TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
+    TextPos := Vector2Create(BarX + 22, BarY + (UI_BAR_HEIGHT + UI_BAR_GAP) * 2 + (UI_BAR_HEIGHT - TextSize.y) / 2);
+     DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+    GuiDrawIcon(150,Trunc(TextPos.x - 18),Trunc(TextPos.y), 1, WHITE);
 
-  // ========== ПОЛОСКА КОРПУСА ==========
-  DrawRectangle(BarX, BarY + BarHeight + 5, UI_BAR_WIDTH, BarHeight, ColorCreate(40, 40, 40, 200));
-  if HullBarWidth > 0 then
-    DrawRectangle(BarX, BarY + BarHeight + 5, HullBarWidth, BarHeight, HullColor);
-  DrawRectangleLines(BarX, BarY + BarHeight + 5, UI_BAR_WIDTH, BarHeight, WHITE);
+    Bars.DrawLaserBar(BarX, BarY + (UI_BAR_HEIGHT + UI_BAR_GAP) * 3, FLaserHeat, LASER_MAX_HEAT);
 
-  TextStr := Format('HULL: %.0f/%.0f', [FHullHealth, HULL_MAX_HEALTH]);
-  TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
-  TextPos := Vector2Create(BarX + 10, BarY + BarHeight + 5 + (BarHeight - TextSize.y) / 2);
-  DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, WHITE);
-
-  // ========== ПОЛОСКА СКОРОСТИ ==========
-  DrawRectangle(BarX, BarY + (BarHeight + 5) * 2, UI_BAR_WIDTH, BarHeight, ColorCreate(40, 40, 40, 200));
-  if SpeedBarWidth > 0 then
-    DrawRectangle(BarX, BarY + (BarHeight + 5) * 2, SpeedBarWidth, BarHeight, SpeedColor);
-  DrawRectangleLines(BarX, BarY + (BarHeight + 5) * 2, UI_BAR_WIDTH, BarHeight, WHITE);
-
-  TextStr := Format('SPEED: %.1f / %.0f', [CurrentSpeed, MaxSpeed]);
-  TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
-  TextPos := Vector2Create(BarX + 10, BarY + (BarHeight + 5) * 2 + (BarHeight - TextSize.y) / 2);
-  DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, WHITE);
-
-  // ========== ПОЛОСКА ПЕРЕГРЕВА ЛАЗЕРА ==========
-  // Выбираем цвет полосы в зависимости от нагрева
-  if FLaserHeat >= LASER_MAX_HEAT then
-    LaserOverColor := RED
-  else if FLaserHeat >= 85 then
-    LaserOverColor := RED
-  else if FLaserHeat > 50 then
-    LaserOverColor := ORANGE
-  else
-    LaserOverColor := FORESTGREEN;  // Зелёный для нормального режима
-
-  DrawRectangle(BarX, BarY + (BarHeight + 5) * 3, UI_BAR_WIDTH, BarHeight, ColorCreate(40, 40, 40, 200));
-  if LaserBarWidth > 0 then
-    DrawRectangle(BarX, BarY + (BarHeight + 5) * 3, LaserBarWidth, BarHeight, LaserOverColor);
-  DrawRectangleLines(BarX, BarY + (BarHeight + 5) * 3, UI_BAR_WIDTH, BarHeight, WHITE);
-
-  // Текст для лазера (всегда белый)
-  if FLaserHeat >= LASER_MAX_HEAT -5 then
-    TextStr := Format('LASER: OVERHEATED!', [FShootTimer])
-  else
-    TextStr := Format('LASER: %.0f/%.0f', [FLaserHeat, LASER_MAX_HEAT, FShootTimer]);
-
-  TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
-  TextPos := Vector2Create(BarX + 10, BarY + (BarHeight + 5) * 3 + (BarHeight - TextSize.y) / 2);
-
-  // Текст всегда белый
-  DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, WHITE);
-
-  // ========== ДОПОЛНИТЕЛЬНЫЕ СООБЩЕНИЯ ==========
-  if not FShieldActive then
-  begin
-    TextStr := 'SHIELD OFFLINE';
-    TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
-    TextPos := Vector2Create(BarX + 10, BarY - TextSize.y - 5);
-    DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, RED);
-  end
-  else if FShieldRechargeTimer > 0 then
-  begin
-    TextStr := Format('RECHARGING: %.1f', [FShieldRechargeTimer]);
-    TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
-    TextPos := Vector2Create(BarX + 10, BarY - TextSize.y - 5);
-    DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, ORANGE);
+    if FLaserHeat >= LASER_MAX_HEAT - 5 then
+      TextStr := 'OVERHEATED!'
+    else
+      TextStr := Format('LASER: %.0f/%.0f', [FLaserHeat, LASER_MAX_HEAT]);
+    TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
+    TextPos := Vector2Create(BarX + 22, BarY + (UI_BAR_HEIGHT + UI_BAR_GAP) * 3 + (UI_BAR_HEIGHT - TextSize.y) / 2);
+    DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+    GuiDrawIcon(145,Trunc(TextPos.x - 18),Trunc(TextPos.y), 1, WHITE);
+    if not FShieldActive then
+    begin
+      TextStr := 'SHIELD OFFLINE';
+      TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
+      TextPos := Vector2Create(BarX + 22, BarY - TextSize.y - 5);
+      DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, RED);
+    end
+    else if FShieldRechargeTimer > 0 then
+    begin
+      TextStr := Format('RECHARGING: %.1f', [FShieldRechargeTimer]);
+      TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
+      TextPos := Vector2Create(BarX + 22, BarY - TextSize.y - 5);
+      DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, ORANGE);
+    end;
+  finally
+    Bars.Free;
   end;
 end;
 

@@ -94,6 +94,8 @@ type
     procedure DrawHullBar(x, y: Integer; hullCur, hullMax: Single);
     procedure DrawSpeedBar(x, y: Integer; speedCur, speedMax: Single);
     procedure DrawLaserBar(x, y: Integer; laserHeat, laserMax: Single);
+    procedure DrawClockPanel(x, y, w, h: Integer);
+    procedure DrawClockPanelColored(x, y, w, h: Integer; const BorderColor: TColorB);
   end;
 
 implementation
@@ -122,7 +124,7 @@ end;
 procedure THudBars.DrawBar(x, y, w, h: Integer; fillPercent: Single;
   const barColor: TColorB; cornerRadius: Single);
 var
-  sw, sh: Integer;
+  sh: Integer;
   rectValues: array[0..3] of Single;
   radiusValues: array[0..3] of Single;
   colorValues: array[0..3] of Single;
@@ -132,7 +134,6 @@ var
   shadowRadiusVal, shadowScaleVal, borderThicknessVal: Single;
   fillW: Integer;
 begin
-  sw := GetScreenWidth;
   sh := GetScreenHeight;
 
   // ---------- Background (dark) ----------
@@ -179,7 +180,7 @@ begin
   SetShaderValue(FShader, FBorderThicknessLoc, @borderThicknessVal, SHADER_UNIFORM_FLOAT);
 
   BeginShaderMode(FShader);
-    DrawRectangle(0, 0, sw, sh, WHITE);
+    DrawRectangle(x - 8, y - 8, w + 16, h + 16, WHITE);
   EndShaderMode();
 
   // ---------- Fill ----------
@@ -203,7 +204,7 @@ begin
     SetShaderValue(FShader, FBorderColorLoc, @borderColorValues[0], SHADER_UNIFORM_VEC4);
 
     BeginShaderMode(FShader);
-      DrawRectangle(0, 0, sw, sh, WHITE);
+      DrawRectangle(x - 8, y - 8, w + 16, h + 16, WHITE);
     EndShaderMode();
   end;
 end;
@@ -259,6 +260,120 @@ begin
   else if laserHeat > 50 then col := ORANGE
   else col := FORESTGREEN;
   DrawBar(x, y, UI_BAR_WIDTH, UI_BAR_HEIGHT, pct, col, UI_BAR_CORNER);
+end;
+
+procedure THudBars.DrawClockPanel(x, y, w, h: Integer);
+var
+  sh: Integer;
+  rectValues: array[0..3] of Single;
+  radiusValues: array[0..3] of Single;
+  colorValues: array[0..3] of Single;
+  borderColorValues: array[0..3] of Single;
+  shadowColorValues: array[0..3] of Single;
+  shadowOffsetValues: array[0..1] of Single;
+  shadowRadiusVal, shadowScaleVal, borderThicknessVal: Single;
+begin
+  sh := GetScreenHeight;
+
+  rectValues[0] := Single(x);
+  rectValues[1] := Single(sh - y - h);
+  rectValues[2] := Single(w);
+  rectValues[3] := Single(h);
+  SetShaderValue(FShader, FRectLoc, @rectValues[0], SHADER_UNIFORM_VEC4);
+
+  radiusValues[0] := UI_BAR_CORNER;
+  radiusValues[1] := UI_BAR_CORNER;
+  radiusValues[2] := UI_BAR_CORNER;
+  radiusValues[3] := UI_BAR_CORNER;
+  SetShaderValue(FShader, FRadiusLoc, @radiusValues[0], SHADER_UNIFORM_VEC4);
+
+  colorValues[0] := 0.16;
+  colorValues[1] := 0.16;
+  colorValues[2] := 0.16;
+  colorValues[3] := 0.85;
+  SetShaderValue(FShader, FColorLoc, @colorValues[0], SHADER_UNIFORM_VEC4);
+
+  shadowColorValues[0] := 0.0;
+  shadowColorValues[1] := 0.0;
+  shadowColorValues[2] := 0.0;
+  shadowColorValues[3] := 0.35;
+  SetShaderValue(FShader, FShadowColorLoc, @shadowColorValues[0], SHADER_UNIFORM_VEC4);
+  shadowRadiusVal := 6.0;
+  SetShaderValue(FShader, FShadowRadiusLoc, @shadowRadiusVal, SHADER_UNIFORM_FLOAT);
+  shadowOffsetValues[0] := 0.0;
+  shadowOffsetValues[1] := 0.0;
+  SetShaderValue(FShader, FShadowOffsetLoc, @shadowOffsetValues[0], SHADER_UNIFORM_VEC2);
+  shadowScaleVal := 1.0;
+  SetShaderValue(FShader, FShadowScaleLoc, @shadowScaleVal, SHADER_UNIFORM_FLOAT);
+
+  borderColorValues[0] := 0.3;
+  borderColorValues[1] := 0.5;
+  borderColorValues[2] := 0.8;
+  borderColorValues[3] := 0.6;
+  SetShaderValue(FShader, FBorderColorLoc, @borderColorValues[0], SHADER_UNIFORM_VEC4);
+  borderThicknessVal := 1.5;
+  SetShaderValue(FShader, FBorderThicknessLoc, @borderThicknessVal, SHADER_UNIFORM_FLOAT);
+
+  BeginShaderMode(FShader);
+    DrawRectangle(x - 8, y - 8, w + 16, h + 16, WHITE);
+  EndShaderMode();
+end;
+
+procedure THudBars.DrawClockPanelColored(x, y, w, h: Integer; const BorderColor: TColorB);
+var
+  sh: Integer;
+  rectValues: array[0..3] of Single;
+  radiusValues: array[0..3] of Single;
+  colorValues: array[0..3] of Single;
+  borderColorValues: array[0..3] of Single;
+  shadowColorValues: array[0..3] of Single;
+  shadowOffsetValues: array[0..1] of Single;
+  shadowRadiusVal, shadowScaleVal, borderThicknessVal: Single;
+begin
+  sh := GetScreenHeight;
+
+  rectValues[0] := Single(x);
+  rectValues[1] := Single(sh - y - h);
+  rectValues[2] := Single(w);
+  rectValues[3] := Single(h);
+  SetShaderValue(FShader, FRectLoc, @rectValues[0], SHADER_UNIFORM_VEC4);
+
+  radiusValues[0] := UI_BAR_CORNER;
+  radiusValues[1] := UI_BAR_CORNER;
+  radiusValues[2] := UI_BAR_CORNER;
+  radiusValues[3] := UI_BAR_CORNER;
+  SetShaderValue(FShader, FRadiusLoc, @radiusValues[0], SHADER_UNIFORM_VEC4);
+
+  colorValues[0] := 0.16;
+  colorValues[1] := 0.16;
+  colorValues[2] := 0.16;
+  colorValues[3] := 0.85;
+  SetShaderValue(FShader, FColorLoc, @colorValues[0], SHADER_UNIFORM_VEC4);
+
+  shadowColorValues[0] := 0.0;
+  shadowColorValues[1] := 0.0;
+  shadowColorValues[2] := 0.0;
+  shadowColorValues[3] := 0.35;
+  SetShaderValue(FShader, FShadowColorLoc, @shadowColorValues[0], SHADER_UNIFORM_VEC4);
+  shadowRadiusVal := 6.0;
+  SetShaderValue(FShader, FShadowRadiusLoc, @shadowRadiusVal, SHADER_UNIFORM_FLOAT);
+  shadowOffsetValues[0] := 0.0;
+  shadowOffsetValues[1] := 0.0;
+  SetShaderValue(FShader, FShadowOffsetLoc, @shadowOffsetValues[0], SHADER_UNIFORM_VEC2);
+  shadowScaleVal := 1.0;
+  SetShaderValue(FShader, FShadowScaleLoc, @shadowScaleVal, SHADER_UNIFORM_FLOAT);
+
+  borderColorValues[0] := Single(BorderColor.r) / 255.0;
+  borderColorValues[1] := Single(BorderColor.g) / 255.0;
+  borderColorValues[2] := Single(BorderColor.b) / 255.0;
+  borderColorValues[3] := 0.7;
+  SetShaderValue(FShader, FBorderColorLoc, @borderColorValues[0], SHADER_UNIFORM_VEC4);
+  borderThicknessVal := 1.5;
+  SetShaderValue(FShader, FBorderThicknessLoc, @borderThicknessVal, SHADER_UNIFORM_FLOAT);
+
+  BeginShaderMode(FShader);
+    DrawRectangle(x - 8, y - 8, w + 16, h + 16, WHITE);
+  EndShaderMode();
 end;
 
 end.

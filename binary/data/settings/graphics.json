@@ -1,0 +1,54 @@
+{
+	"antiAliasing": {
+		"mode": 2,
+		"preset": 1
+	},
+	"texture": {
+		"filter": 2,
+		"wrap": 1,
+		"upscale": 2,
+		"downscale": 2,
+		"colorSpace": 1
+	},
+	"bloom": {
+		"enabled": true,
+		"intensity": 0.400000005960464,
+		"threshold": 0
+	},
+	"tonemap": {
+		"mode": 3,
+		"exposure": 1,
+		"white": 1
+	},
+	"color": {
+		"brightness": 1,
+		"contrast": 1,
+		"saturation": 1
+	},
+	"ssao": {
+		"enabled": false,
+		"intensity": 0.800000011920929
+	},
+	"ssr": {
+		"enabled": false
+	},
+	"autoExposure": {
+		"enabled": false,
+		"minEV": -1,
+		"maxEV": 1
+	},
+	"dof": {
+		"enabled": false
+	},
+	"fog": {
+		"enabled": false
+	},
+	"skybox": {
+		"skyEnergy": 1,
+		"ambientEnergy": 1,
+		"skyBlur": 0
+	},
+	"audio": {
+		"musicVolume": 0.5
+	}
+}

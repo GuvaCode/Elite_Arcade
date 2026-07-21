@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#Author: vadim
+#fplite.exe
+#Rating=1-5
+export PW_WINE_USE="WINE_LG_11-1"
+export PW_PREFIX_NAME="DEFAULT"
+export PORTPROTON_NAME="fplite"
+export FILE_DESCRIPTION=""
+export FILE_SHA256SUM="a9160f3a04f4e807820a5a1ac25b773805ec78fab61ef7afde0ac73333520e7d"
+export PW_VULKAN_USE="6"

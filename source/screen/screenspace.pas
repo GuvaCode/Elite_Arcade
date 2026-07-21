@@ -8,7 +8,7 @@ uses
   RayLib, RayMath, Classes, SysUtils,
   ScreenManager, SpaceEngine, SkyBox,
   DigestMath, r3d, Math, EliteUniverse,
-  uPlanet, uStation, uSpaceShip, uAiShips, uAsteroid, uMissle, radar, GameSounds, GameGraphics, uRadio, ScreenStation, uPlanetChart, uHyperjump, RearViewCamera;
+  uPlanet, uStation, uSpaceShip, uAiShips, uAsteroid, uMissle, radar, GameSounds, GameGraphics, uRadio, ScreenStation, uHyperjump, uLocalChart, HudBars;
 
 type
   { TScreenSpace }
@@ -21,7 +21,6 @@ type
     PlayerShip: TPlayerShip;
     AI: TAiShip;
     FRadar: TRadar;
-    FRearView: TRearViewCamera;
     Camera: TSpaceCamera;
     Station, Hermit: TSpaceStation;
     DockTrigger, DockTriggerHermit: TStationDockTrigger;
@@ -43,6 +42,8 @@ type
     FPrevHyperjumpPhase: Integer;
     FHideUI: Boolean;
     FBaseShowDust: Boolean;
+    FLocalChart: TLocalChart;
+
   public
     procedure GenerateSpace(Cleaning: Boolean; IsNewGame: Boolean);
     procedure Init; override;
@@ -52,6 +53,7 @@ type
     procedure Show; override;
     procedure Hide; override;
     property Debug: Boolean read FDebug write FDebug;
+
   end;
 
 implementation
@@ -93,7 +95,7 @@ var
 begin
   // Запускаем случайную фоновую музыку
   PlayRandomMusic;
-
+  NewGame := IsNewGame;
   if FSpaceGenerated and not Cleaning then
     Exit;
 
@@ -108,7 +110,6 @@ begin
     Planet := nil;
     PlayerShip := nil;
     FreeAndNil(FRadar);
-    FreeAndNil(FRearView);
     if Assigned(NebulaSkybox) then
       FreeAndNil(NebulaSkybox);
     if Assigned(FRadioChatter) then
@@ -188,12 +189,6 @@ begin
     FRadar.SetPlayer(PlayerShip);
     FRadar.MaxRange := 100;
     FRadar.RadarSize := 240;
-  end;
-
-  if FRearView = nil then
-  begin
-    FRearView := TRearViewCamera.Create(Engine);
-    FRearView.SetPlayer(PlayerShip);
   end;
 
   if Engine.Count < 200 then
@@ -419,8 +414,8 @@ begin
       end;
     end;
 
-    // --- Хермит вдоль пиратского маршрута ---
-    if Hermit = nil then
+    // --- Хермит вдоль пиратского маршрута (только в системах с высоким количеством пиратов) ---
+    if (Hermit = nil) and (PirateCount >= 4) then
     begin
       Hermit := TSpaceStation.Create(Engine, stcHermit);
       HermitDist := 800 + Random(200);
@@ -575,6 +570,8 @@ begin
   FPrevHyperjumpPhase := 0;
   FHideUI := False;
 
+  FLocalChart := TLocalChart.Create;
+
   Engine := TSpaceEngine.Create;
 
   Engine.CrosshairFar.Create('data/models/UI/crosshair2.gltf');
@@ -592,8 +589,8 @@ end;
 procedure TScreenSpace.Shutdown;
 begin
   TraceLog(LOG_INFO,'TScreenSpace.Shutdown called');
+  FreeAndNil(FLocalChart);
   FreeAndNil(FRadar);
-  FreeAndNil(FRearView);
   if Assigned(FRadioChatter) then
     FreeAndNil(FRadioChatter);
   if Assigned(Engine) then
@@ -619,6 +616,14 @@ begin
   if not FInitDone then Exit;
 
   UpdateBackgroundMusic;
+
+  if FLocalChart.Visible then
+  begin
+    FLocalChart.Update(MoveCount);
+  //  Exit;
+  end;
+
+
 
   if FDockCooldown > 0 then
     FDockCooldown := FDockCooldown - MoveCount;
@@ -649,11 +654,17 @@ begin
   else if Assigned(PlayerShip) and PlayerShip.BoostActive then
     PlayerShip.DeactivateBoost;
 
-  if IsKeyReleased(KEY_TAB) then
-    ExitScreen(SCREEN_PLANETCHART);
+
+  if IsKeyReleased(KEY_SIX) or IsKeyReleased(KEY_TAB) then
+    FLocalChart.Toggle;
+
+  if FLocalChart.Visible then
+    FLocalChart.Update(MoveCount);
 
   if IsKeyReleased(KEY_G) then
   begin
+    if FLocalChart.Visible then FLocalChart.Visible := False;
+
     if TargetPlanet < 0 then
     begin
       PlaySound(NoSystem);
@@ -675,6 +686,7 @@ begin
         PlaySound(HypAbort)
       else if Universe.JumpToPlanet(TargetPlanet) then
       begin
+        ClockAddSeconds(Sqr(Universe.DistanceBetween(FLastPlanetIndex, TargetPlanet)) * 3600);
         TargetPlanet := -1;
         FLastPlanetIndex := Universe.GetCurrentPlanetIndex;
         FPendingGeneration := True;
@@ -695,7 +707,9 @@ begin
       FDockCooldown := 1.0;
       FCameFromStation := True;
       FLastDockedStation := Station;
+      ClockAddSeconds(600);
       ExitScreen(SCREEN_STATION);
+
       Exit;
     end;
     if Assigned(DockTriggerHermit) and
@@ -705,6 +719,7 @@ begin
       FCameFromStation := True;
       FLastDockedStation := Hermit;
       ExitScreen(SCREEN_STATION);
+
       Exit;
     end;
   end;
@@ -714,6 +729,8 @@ begin
 
   if Assigned(FHyperjump) then
     FHyperjump.Update(MoveCount);
+
+  GameClock := GameClock + MoveCount;
 
   // Обратный отсчёт перед гиперпрыжком (таймер)
   if FCountdownActive and FPendingGeneration then
@@ -746,6 +763,7 @@ begin
   if FExitPending and (FHyperjump.Phase = hjpIdle) then
   begin
     FExitPending := False;
+    Engine.ShowCrosshair := False;
     FHyperjump.StartExit;
   end;
 
@@ -753,12 +771,13 @@ begin
   if (FPrevHyperjumpPhase = 2) and (FHyperjump.Phase = hjpIdle) then
   begin
     FHideUI := False;
-    Engine.ShowCrosshair := True;
+
     Engine.ShowDust := FBaseShowDust;
     if Random(2) = 0 then
       PlaySound(CountdownSounds[6])
     else
       PlaySound(CountdownSounds[7]);
+    Engine.ShowCrosshair := True;
   end;
   FPrevHyperjumpPhase := Ord(FHyperjump.Phase);
 
@@ -869,14 +888,49 @@ begin
 end;
 
 procedure TScreenSpace.Render;
-var
-  TextPos: TVector2;
+var SourceRect, DestRect: TRectangle;
+    ScaleX, ScaleY: Single;
+    DestWidth, DestHeight: Integer;
+    TextPos: TVector2;
+    ClockBars: THudBars;
+    ClockText: string;
+    ClockX, ClockY, ClockW: Integer;
 begin
+
   inherited Render;
 
   if not Assigned(Engine) or not Assigned(Camera) then Exit;
+  if NewGame then
+  begin
+    if BgTexture.Id > 0 then
+    begin
+      ScaleX := GetScreenWidth / BgTexture.Width;
+      ScaleY := GetScreenHeight / BgTexture.Height;
 
-  if FDebug then
+      if ScaleX > ScaleY then
+      begin
+        DestWidth := GetScreenWidth;
+        DestHeight := Round(BgTexture.Height * ScaleX);
+      end
+      else
+      begin
+        DestWidth := Round(BgTexture.Width * ScaleY);
+        DestHeight := GetScreenHeight;
+      end;
+
+      DestRect := RectangleCreate(
+        (GetScreenWidth - DestWidth) div 2,
+        (GetScreenHeight - DestHeight) div 2,
+        DestWidth, DestHeight
+      );
+
+      SourceRect := RectangleCreate(0, 0, BgTexture.Width, BgTexture.Height);
+      DrawTexturePro(BgTexture, SourceRect, DestRect, Vector2Create(0, 0), 0, WHITE);
+    end;
+    Exit;
+  end;
+
+ { if FDebug then
   begin
     Engine.Render(Camera, True, True, PlayerShip.Velocity, False);
 
@@ -926,21 +980,43 @@ begin
     if Assigned(PlayerShip) then
       DrawTextEx(GameFont, PChar('RayInter: ' + IntToStr(PlayerShip.RayIntersection)), TextPos, FONT_SIZE, 1, BLUE);
   end
-  else if Assigned(PlayerShip) and not PlayerShip.IsDead then
+  else }
+
+
+
+  if Assigned(PlayerShip) and not PlayerShip.IsDead then
   begin
     CameraPosition := Camera.GetPosition();
     Engine.Render(Camera, False, False, PlayerShip.Velocity, False);
     if not FHideUI then
     begin
-      PlayerShip.DrawUI;
+     PlayerShip.DrawUI;
       if Assigned(FRadar) then
         FRadar.Draw(Self.Camera);
-      if Assigned(FRearView) then
-        FRearView.Draw;
+      ClockBars := THudBars.Create;
+      try
+        ClockW := 170;
+        ClockX := GetScreenWidth - ClockW - UI_BAR_PADDING;
+        ClockY := UI_BAR_PADDING;
+        ClockBars.DrawClockPanel(ClockX, ClockY, ClockW, UI_BAR_HEIGHT);
+        ClockText := ClockToString(GameClock);
+        DrawTextEx(GameFont, PChar(ClockText),
+          Vector2Create(ClockX + 10, ClockY + (UI_BAR_HEIGHT - FONT_SIZE) / 2),
+          FONT_SIZE, 1, WHITE);
+
+      finally
+        ClockBars.Free;
+      end;
     end;
   end
   else if Assigned(Engine) then
     Engine.Render(Camera, False, False, Vector3Zero, False);
+
+  if FLocalChart.Visible then
+  begin
+    FLocalChart.Render;
+
+  end;
 
   DrawFPS(10, 10);
 end;

@@ -188,12 +188,9 @@ var
   i: Integer;
 
 begin
-  R3D_DrawMeshEx(FPlanetMesh, FPlanetMATERIAL, Position, self.Rotation, vector3Create(1.0,1.0,1.0));
-
-
-
-    R3D_DrawMeshEx(FPlanetClodsMesh, FPlanetClodsMaterial, Position, self.Rotation, vector3Create(1.0,1.0,1.0));
-    R3D_DrawMesh(FPlanetAtmosphereMesh, FPlanetAtmosphereMaterial, Position, 1.0);
+  //  R3D_DrawMeshEx(FPlanetMesh, FPlanetMATERIAL, Position, self.Rotation, vector3Create(1.0,1.0,1.0));
+  //  R3D_DrawMeshEx(FPlanetClodsMesh, FPlanetClodsMaterial, Position, self.Rotation, vector3Create(1.0,1.0,1.0));
+  //  R3D_DrawMesh(FPlanetAtmosphereMesh, FPlanetAtmosphereMaterial, Position, 1.0);
 
 
   for i := 0 to MAX_IMPACTS - 1 do
@@ -207,10 +204,10 @@ begin
   inherited Update(DeltaTime);
   RotateLocalEuler(Vector3Create(0, 1, 0), 0.35 * DeltaTime);
         // Облака и атмосфера только на близком расстоянии (<500)
-  FcamDist := Vector3Distance(Position, CameraPosition);
+ // FcamDist := Vector3Distance(Position, CameraPosition);
 
   // Обновляем время в шейдере
-  if (FPlanetShader <> nil) and (FcamDist < 400) then
+  if (FPlanetShader <> nil) then
   begin
    t := GetTime() * 0.05; // скорость анимации поверхности
    R3D_SetSurfaceShaderUniform(FPlanetShader, 'u_time', @t); //

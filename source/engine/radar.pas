@@ -3,9 +3,9 @@ unit Radar;
 interface
 
 uses
-  SpaceEngine, Math,
+  SpaceEngine, Math, SysUtils,
   raylib, rayMath,
-  radarshader;
+  radarshader, HudBars;
 
 type
   TWorldLabel = record
@@ -294,9 +294,6 @@ begin
   DrawText('R', Round(cx + ww - 10), cy - 4, 8, gridColor);
   DrawText('L', Round(cx - ww + 4), cy - 4, 8, gridColor);
 
-  DrawText(PChar(TextFormat('%dm', Round(FMaxRange))),
-    cx - 12, Round(cy + hh + 5), 8, gridColor);
-
   DrawRectangle(cx - 3, cy - 3, 6, 6, gridColor);
 end;
 
@@ -373,7 +370,8 @@ begin
   SetShaderValue(FShader, FBorderThicknessLoc, @borderThicknessVal, SHADER_UNIFORM_FLOAT);
 
   BeginShaderMode(FShader);
-    DrawRectangle(0, 0, sw, sh, WHITE);
+    DrawRectangle(Round(cx - compassSize - 8), Round(cy - compassSize - 8),
+                  Round(compassSize * 2 + 16), Round(compassSize * 2 + 16), WHITE);
   EndShaderMode();
 
   DrawLine(Round(cx - w1), cy, Round(cx - w3), cy,
@@ -415,8 +413,8 @@ begin
     DrawCircleLines(Round(blipX), Round(blipY), Round(blipRadius), circleColor);
   end;
 
-  DrawText('PLN', cx - 9, Round(cy - compassSize - 12), 7, FRadarColor);
-  DrawText(PChar(TextFormat('%.0f', dist)), cx - 8, Round(cy + compassSize + 4), 7, FRadarColor);
+  //DrawText('PLN', cx - 9, Round(cy - compassSize - 12), 7, FRadarColor);
+  //DrawText(PChar(TextFormat('%.0f', dist)), cx - 8, Round(cy + compassSize + 4), 7, FRadarColor);
 end;
 
 procedure TRadar.DrawLollipops(cx, cy: Integer; ww, hh, zFactor, yFactor, upscale: Single);
@@ -478,6 +476,9 @@ var
   shadowOffsetValues: array[0..1] of Single;
   sw, sh: Integer;
   shadowRadiusVal, shadowScaleVal, borderThicknessVal: Single;
+  ZoomText: string;
+  ZoomX, ZoomY, ZoomW, ZoomH: Integer;
+  ZoomBars: THudBars;
 begin
   if (FPlayer = nil) or (FEngine = nil) then Exit;
 
@@ -534,12 +535,27 @@ begin
   SetShaderValue(FShader, FBorderThicknessLoc, @borderThicknessVal, SHADER_UNIFORM_FLOAT);
 
   BeginShaderMode(FShader);
-    DrawRectangle(0, 0, sw, sh, WHITE);
+    DrawRectangle(centerX - radiusX - 10, centerY - radiusY - 10,
+                  radiusX * 2 + 20, radiusY * 2 + 20, WHITE);
   EndShaderMode();
 
   DrawScannerGrid(centerX, centerY, ww, hh, Camera.GetFovy);
   DrawLollipops(centerX, centerY, ww, hh, zFactor, yFactor, upscale);
   DrawCompass(centerX - radiusX - 40, centerY, 18);
+
+  ZoomText := 'Zoom: ' + FloatToStrF(FMaxRange / 100.0, ffFixed, 4, 1);
+  ZoomX := centerX - radiusX - 60;
+  ZoomY := centerY + 34;
+  ZoomW := 55;
+  ZoomH := 22;
+
+  ZoomBars := THudBars.Create;
+  try
+    ZoomBars.DrawClockPanelColored(ZoomX, ZoomY, ZoomW, ZoomH, FRadarColor);
+    DrawText(PChar(ZoomText), ZoomX + 6, ZoomY + 6, 8, FRadarColor);
+  finally
+    ZoomBars.Free;
+  end;
 end;
 
 end.

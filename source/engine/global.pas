@@ -5,13 +5,13 @@ unit global;
 interface
 
 uses
-  r3d, raylib, EliteUniverse, GameSounds;
+  SysUtils, r3d, raylib, raygui, EliteUniverse, GameSounds;
 
 const
   SCREEN_LOAD = $0001;
   SCREEN_SPACE = $0002;
 
-  FONT_SIZE = 16;
+  FONT_SIZE = 14;
 
   MAT_OCCLUSION = 1.0;
   MAT_ROUGHESS = 0.3;
@@ -24,15 +24,42 @@ const
 var
   Universe: TEliteUniverse;
   GameFont: TFont;
-  ExpoTexture: TTexture;
+  ExpoTexture, BgTexture: TTexture;
   PlanetTexture: array[0..0] of TTexture;
   TargetPlanet: Integer;
-  CameraPosition: TVector3;  // Глобальная позиция камеры
+  CameraPosition: TVector3;
+  NewGame: Boolean;
+  GameClock: Double;
+
+function ClockToString(Seconds: Double): string;
+procedure ClockAddSeconds(Seconds: Double);
 
 procedure UnloadTextures;
 procedure LoadFontWithPreset(var font: TFont; const fontPath: PChar; preset: Integer);
 
 implementation
+
+function ClockToString(Seconds: Double): string;
+var
+  TotalSeconds: Int64;
+  Years, Days, Hours, Minutes, Secs: Integer;
+begin
+  TotalSeconds := Round(Seconds);
+  Years := TotalSeconds div (365 * 86400);
+  TotalSeconds := TotalSeconds mod (365 * 86400);
+  Days := TotalSeconds div 86400;
+  TotalSeconds := TotalSeconds mod 86400;
+  Hours := TotalSeconds div 3600;
+  TotalSeconds := TotalSeconds mod 3600;
+  Minutes := TotalSeconds div 60;
+  Secs := TotalSeconds mod 60;
+  Result := Format('Y%d D%d %2.2d:%2.2d:%2.2d', [Years, Days, Hours, Minutes, Secs]);
+end;
+
+procedure ClockAddSeconds(Seconds: Double);
+begin
+  GameClock := GameClock + Seconds;
+end;
 
 procedure UnloadTextures;
 var i: Integer;
@@ -44,6 +71,10 @@ begin
     UnloadTexture(ExpoTexture);
   if GameFont.texture.id > 0 then
     UnloadFont(GameFont);
+
+   if BgTexture.Id > 0 then
+    UnloadTexture(BgTexture);
+
 end;
 
 procedure LoadFontWithRanges(var font: TFont; const fontPath: PChar; ranges: array of Integer);
@@ -90,6 +121,7 @@ begin
     end;
 
     font := LoadFontEx(fontPath, FONT_SIZE, updatedCodepoints, totalCodepoints);
+
   finally
     FreeMem(updatedCodepoints);
     UnloadFont(tempFont);

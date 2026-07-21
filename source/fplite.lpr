@@ -8,10 +8,10 @@ uses
   {$IFDEF UNIX}
   CThreads,
   {$ENDIF}
-  Classes, SysUtils, CustApp, RayLib, ScreenManager, ScreenSpace, uPlanetChart, ScreenStation, SpaceEngine,
+  Classes, SysUtils, CustApp, RayLib, raygui, ScreenManager, ScreenSpace, uPlanetChart, ScreenStation, SpaceEngine,
   r3d, Dust, debugmenu, uPlanet, enhanced, uStation, particles,
   uSpaceShip, SkyBox, DigestMath, global, ScreenLoader,
-  EliteUniverse, SoundManager, uAsteroid, uAiShips, uMissle, Radar, GameSounds, GameGraphics;
+  EliteUniverse, SoundManager, uAsteroid, uAiShips, uMissle, Radar, GameSounds, GameGraphics, uLocalChart;
 
 
 
@@ -37,7 +37,7 @@ constructor TRayApplication.Create(TheOwner: TComponent);
 begin
   inherited Create(TheOwner);
 
-  SetConfigFlags(FLAG_FULLSCREEN_MODE or FLAG_VSYNC_HINT);
+  SetConfigFlags(FLAG_FULLSCREEN_MODE or FLAG_VSYNC_HINT or FLAG_WINDOW_HIGHDPI);
   InitWindow(GetScreenWidth, GetScreenHeight, AppTitle);
   R3D_Init(GetScreenWidth, GetScreenHeight);
 
@@ -48,8 +48,10 @@ begin
   InitAudioDevice();
 
   Universe := TEliteUniverse.Create;
-  Universe.SetDescriptionFile('data/lang/planet_descriptions_ru.lng');
+ // Universe.SetDescriptionFile('data/lang/planet_descriptions_ru.lng');
   Universe.BuildGalaxy(1, True);
+
+  GameClock := 3284 * 365 * 86400.0;
 
   FScreenManager := TScreenManager.Create;
   //FScreenManager.Add(Tgamescreen_mainmenu, SCREEN_MAINMENU);
@@ -71,6 +73,7 @@ begin
   while (not WindowShouldClose) do // Detect window close button or ESC key
   begin
     // Update your variables here
+
     FScreenManager.Update(GetFrameTime); // Update screen manager
     // Draw
     BeginDrawing();

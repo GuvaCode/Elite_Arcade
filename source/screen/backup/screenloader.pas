@@ -5,7 +5,7 @@ unit ScreenLoader;
 interface
 
 uses
-  Classes, SysUtils, ScreenManager, raylib, r3d, global, SpaceEngine, EliteUniverse, GameSounds;
+  Classes, SysUtils, ScreenManager, raylib, raygui, r3d, global, SpaceEngine, EliteUniverse, GameSounds;
 
 type
   TScreenLoader = class(TGameScreen)
@@ -14,7 +14,7 @@ type
     FLoadingComplete: Boolean;
     FCurrentIndex: Integer;
     FTotalResources: Integer;
-    FBgTexture: TTexture;
+  //  FBgTexture: TTexture;
     FLoaderName: string;
     FLoadAccumulator: Double;   // Аккумулятор времени вместо FLastLoadTime
     FLoadDelay: Double;
@@ -31,43 +31,7 @@ implementation
 
 // Список текстур планет
 const
-  TexturePlanetsFiles: array[0..36] of string = (
-    'data/textures/planets/pack2_body1.png',
-    'data/textures/planets/pack2_body2.png',
-    'data/textures/planets/pack2_body3.png',
-    'data/textures/planets/pack2_body4.png',
-    'data/textures/planets/pack2_body5.png',
-    'data/textures/planets/pack2_body6.png',
-    'data/textures/planets/pack2_body7.png',
-    'data/textures/planets/pack2_body8.png',
-    'data/textures/planets/pack2_body9.png',
-    'data/textures/planets/pack2_body10.png',
-    'data/textures/planets/pack2_body11.png',
-    'data/textures/planets/pack2_body12.png',
-    'data/textures/planets/pack2_body13.png',
-    'data/textures/planets/pack2_body14.png',
-    'data/textures/planets/pack2_body15.png',
-    'data/textures/planets/pack2_body16.png',
-    'data/textures/planets/pack2_body17.png',
-    'data/textures/planets/pack2_body18.png',
-    'data/textures/planets/pack2_body19.png',
-    'data/textures/planets/pack2_body20.png',
-    'data/textures/planets/pack2_body21.png',
-    'data/textures/planets/pack2_body22.png',
-    'data/textures/planets/pack2_body23.png',
-    'data/textures/planets/pack2_body24.png',
-    'data/textures/planets/pack2_body25.png',
-    'data/textures/planets/pack2_body26.png',
-    'data/textures/planets/pack2_body27.png',
-    'data/textures/planets/pack2_body28.png',
-    'data/textures/planets/pack2_body29.png',
-    'data/textures/planets/pack2_body30.png',
-    'data/textures/planets/pack2_body31.png',
-    'data/textures/planets/pack2_body32.png',
-    'data/textures/planets/pack2_body33.png',
-    'data/textures/planets/pack2_body34.png',
-    'data/textures/planets/pack2_body35.png',
-    'data/textures/planets/pack2_body36.png',
+  TexturePlanetsFiles: array[0..0] of string = (
     'data/textures/clouds/Earth-Clouds-Map-min.png'
   );
 
@@ -87,17 +51,22 @@ begin
   FLoadAccumulator := 0;
   FLoadDelay := 0.016; // ~60 FPS - задержка между загрузками
 
-  FBgTexture := LoadTexture('data/textures/background/Bridge.png');
+  BgTexture := LoadTexture('data/textures/background/Bridge.png');
   ExpoTexture := LoadTexture('data/textures/gfx/Explosion.png');
 
-  GameFont := LoadFont('data/fonts/Chakra Petch Rus/ChakraPetch-Regular.otf');
-  LoadFontWithPreset(GameFont, 'data/fonts/Chakra Petch Rus/ChakraPetch-Regular.otf', 3);
+  GameFont := LoadFont('data/fonts/VictorMono-SemiBold.otf');
+  LoadFontWithPreset(GameFont, 'data/fonts/VictorMono-SemiBold.otf', 3);
+  SetTextureFilter(GameFont.texture, TEXTURE_FILTER_POINT);
+  GuiLoadStyle('data/style_cyber.rgs');
+  GuiSetFont(GameFont);
+
 end;
 
 procedure TScreenLoader.Shutdown;
 begin
-  if FBgTexture.Id > 0 then
-    UnloadTexture(FBgTexture);
+  // if FBgTexture.Id > 0 then
+  //  UnloadTexture(FBgTexture);
+  UnloadTextures;
 end;
 
 procedure TScreenLoader.Update(MoveCount: Single);
@@ -121,7 +90,7 @@ begin
     begin
       FLoadAccumulator := FLoadAccumulator - FLoadDelay;
 
-      //// Writeln(Format('Loading resource %d/%d', [FCurrentIndex + 1, FTotalResources]));
+      //// // Writeln(Format('Loading resource %d/%d', [FCurrentIndex + 1, FTotalResources]));
 
       if FCurrentIndex < Length(SoundFiles) then
       begin
@@ -149,7 +118,6 @@ begin
       // TraceLog(LOG_INFO,'All resources loaded successfully!');
       FLoadingComplete := True;
       FLoaderName := 'Loading complete!';
-      SetFXVolume(50);
       //TraceLog(LOG_INFO,'Exiting to space screen...');
       Self.ExitScreen(SCREEN_SPACE);
     end;
@@ -168,19 +136,19 @@ var
 begin
   inherited Render;
 
-  if FBgTexture.Id > 0 then
+  if BgTexture.Id > 0 then
   begin
-    ScaleX := GetScreenWidth / FBgTexture.Width;
-    ScaleY := GetScreenHeight / FBgTexture.Height;
+    ScaleX := GetScreenWidth / BgTexture.Width;
+    ScaleY := GetScreenHeight / BgTexture.Height;
 
     if ScaleX > ScaleY then
     begin
       DestWidth := GetScreenWidth;
-      DestHeight := Round(FBgTexture.Height * ScaleX);
+      DestHeight := Round(BgTexture.Height * ScaleX);
     end
     else
     begin
-      DestWidth := Round(FBgTexture.Width * ScaleY);
+      DestWidth := Round(BgTexture.Width * ScaleY);
       DestHeight := GetScreenHeight;
     end;
 
@@ -190,8 +158,8 @@ begin
       DestWidth, DestHeight
     );
 
-    SourceRect := RectangleCreate(0, 0, FBgTexture.Width, FBgTexture.Height);
-    DrawTexturePro(FBgTexture, SourceRect, DestRect, Vector2Create(0, 0), 0, WHITE);
+    SourceRect := RectangleCreate(0, 0, BgTexture.Width, BgTexture.Height);
+    DrawTexturePro(BgTexture, SourceRect, DestRect, Vector2Create(0, 0), 0, WHITE);
   end;
 
   CenterX := GetScreenWidth div 2;

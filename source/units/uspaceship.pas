@@ -5,7 +5,7 @@ unit uSpaceShip;
 interface
 
 uses
-  Classes, SysUtils, raylib, raymath, math, r3d, SpaceEngine, global, particles, GameSounds, HudBars;
+  Classes, SysUtils, raylib, raymath, math, r3d, SpaceEngine, global, particles, GameSounds, HudBars, raygui;
 
 const
   MAX_IMPACTS = 16;
@@ -20,7 +20,7 @@ const
 
 const
   LASER_MAX_HEAT = 100.0;           // Максимальный перегрев
-  LASER_COOLDOWN_RATE = 8.0;       // Скорость охлаждения в секунду
+  LASER_COOLDOWN_RATE = 5.0;       // Скорость охлаждения в секунду
 
 const
   UI_BAR_WIDTH = 150;
@@ -338,18 +338,18 @@ begin
 
   // Параметры лазера по типу (как в oolite)
   case LaserClass of
-    lcPulse:    begin Damage := 15.0;  HeatPerShot := 7.0;  FireRate := 0.50; end;
-    lcBeam:     begin Damage := 6.0;   HeatPerShot := 3.2;  FireRate := 0.20; end;
-    lcBeamSpecial: begin Damage := 14.0;   HeatPerShot := 3.2;  FireRate := 0.10; end;
-    lcMining:   begin Damage := 50.0;  HeatPerShot := 10.0; FireRate := 2.50; end;
-    lcMilitary: begin Damage := 12.0;  HeatPerShot := 4.25; FireRate := 0.20; end;
+    lcPulse:    begin Damage := 25.0;  HeatPerShot := 12.0;  FireRate := 0.75; end;
+    lcBeam:     begin Damage := 10.0;  HeatPerShot := 6.0;   FireRate := 0.35; end;
+    lcBeamSpecial: begin Damage := 22.0;  HeatPerShot := 6.0;   FireRate := 0.40; end;  // to-do
+    lcMining:   begin Damage := 80.0;  HeatPerShot := 16.0;  FireRate := 3.50; end;
+    lcMilitary: begin Damage := 20.0;  HeatPerShot := 8.0;   FireRate := 0.35; end;
   end;
 
   // Задержка от нагрева: при нагреве > 50% стрельба замедляется
   if FLaserHeat > 50 then
   begin
     HeatFactor := (FLaserHeat - 50) / 50;
-    CurrentDelay := FireRate * (1.0 + HeatFactor * 1.5);
+    CurrentDelay := FireRate * (1.0 + HeatFactor * 2.5);
   end
   else
     CurrentDelay := FireRate;
@@ -1206,7 +1206,7 @@ var
   TextSize: TVector2;
   Bars: THudBars;
 begin
-  FontSize := FONT_SIZE;
+  FontSize := 10;
   CurrentSpeed := GetSpeed() * 5;
 
   BarX := UI_BAR_PADDING;
@@ -1217,47 +1217,50 @@ begin
     Bars.DrawShieldBar(BarX, BarY, FShieldHealth, FMaxShield);
 
     TextStr := Format('SHIELD: %.0f/%.0f', [FShieldHealth, FMaxShield]);
-    TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
-    TextPos := Vector2Create(BarX + 10, BarY + (UI_BAR_HEIGHT - TextSize.y) / 2);
-    DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+    TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
+    TextPos := Vector2Create(BarX + 22, BarY + (UI_BAR_HEIGHT - TextSize.y) / 2);
+    DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+    GuiDrawIcon(202,Trunc(TextPos.x - 18),Trunc(TextPos.y - 3 ), 1, WHITE);
 
     Bars.DrawHullBar(BarX, BarY + UI_BAR_HEIGHT + UI_BAR_GAP, FHullHealth, FMaxHull);
 
     TextStr := Format('HULL: %.0f/%.0f', [FHullHealth, FMaxHull]);
-    TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
-    TextPos := Vector2Create(BarX + 10, BarY + UI_BAR_HEIGHT + UI_BAR_GAP + (UI_BAR_HEIGHT - TextSize.y) / 2);
-    DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+    TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
+    TextPos := Vector2Create(BarX + 22, BarY + UI_BAR_HEIGHT + UI_BAR_GAP + (UI_BAR_HEIGHT - TextSize.y) / 2);  // barx+10
+    DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+    GuiDrawIcon(186,Trunc(TextPos.x - 18),Trunc(TextPos.y - 3), 1, WHITE);
 
     Bars.DrawSpeedBar(BarX, BarY + (UI_BAR_HEIGHT + UI_BAR_GAP) * 2, CurrentSpeed, MaxSpeed);
 
     TextStr := Format('SPEED: %.1f / %.0f', [CurrentSpeed, MaxSpeed]);
-    TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
-    TextPos := Vector2Create(BarX + 10, BarY + (UI_BAR_HEIGHT + UI_BAR_GAP) * 2 + (UI_BAR_HEIGHT - TextSize.y) / 2);
-    DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+    TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
+    TextPos := Vector2Create(BarX + 22, BarY + (UI_BAR_HEIGHT + UI_BAR_GAP) * 2 + (UI_BAR_HEIGHT - TextSize.y) / 2);
+     DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+    GuiDrawIcon(150,Trunc(TextPos.x - 18),Trunc(TextPos.y - 3), 1, WHITE);
 
     Bars.DrawLaserBar(BarX, BarY + (UI_BAR_HEIGHT + UI_BAR_GAP) * 3, FLaserHeat, LASER_MAX_HEAT);
 
     if FLaserHeat >= LASER_MAX_HEAT - 5 then
-      TextStr := 'LASER: OVERHEATED!'
+      TextStr := 'OVERHEATED!'
     else
       TextStr := Format('LASER: %.0f/%.0f', [FLaserHeat, LASER_MAX_HEAT]);
-    TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
-    TextPos := Vector2Create(BarX + 10, BarY + (UI_BAR_HEIGHT + UI_BAR_GAP) * 3 + (UI_BAR_HEIGHT - TextSize.y) / 2);
-    DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, WHITE);
-
+    TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
+    TextPos := Vector2Create(BarX + 22, BarY + (UI_BAR_HEIGHT + UI_BAR_GAP) * 3 + (UI_BAR_HEIGHT - TextSize.y) / 2);
+    DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, WHITE);
+    GuiDrawIcon(145,Trunc(TextPos.x - 18),Trunc(TextPos.y - 3), 1, WHITE);
     if not FShieldActive then
     begin
       TextStr := 'SHIELD OFFLINE';
       TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
-      TextPos := Vector2Create(BarX + 10, BarY - TextSize.y - 5);
-      DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, RED);
+      TextPos := Vector2Create(BarX + 22, BarY - TextSize.y - 5);
+      DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, RED);
     end
     else if FShieldRechargeTimer > 0 then
     begin
       TextStr := Format('RECHARGING: %.1f', [FShieldRechargeTimer]);
       TextSize := MeasureTextEx(GameFont, PChar(TextStr), FontSize, 1);
-      TextPos := Vector2Create(BarX + 10, BarY - TextSize.y - 5);
-      DrawTextEx(GameFont, PChar(TextStr), TextPos, FontSize, 1, ORANGE);
+      TextPos := Vector2Create(BarX + 22, BarY - TextSize.y - 5);
+      DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, ORANGE);
     end;
   finally
     Bars.Free;

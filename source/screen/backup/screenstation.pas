@@ -40,11 +40,15 @@ end;
 
 procedure TScreenStation.Update(MoveCount: Single);
 begin
-  if IsKeyReleased(KEY_E) then
+  if IsKeyReleased(KEY_E) or FTradeScreen.NeedUndock then
     ExitScreen(SCREEN_SPACE);
 
   if Assigned(FTradeScreen) then
+  begin
     FTradeScreen.Update(MoveCount);
+    if FTradeScreen.NeedUndock then
+      ExitScreen(SCREEN_SPACE);
+  end;
 end;
 
 procedure TScreenStation.Render;
@@ -75,12 +79,16 @@ end;
 procedure TScreenStation.Show;
 begin
   inherited Show;
+  NewGame := False;
   if FTradeScreen = nil then
   begin
     FStationName := Universe.GetStationTypeName(Universe.GetCurrentPlanetIndex);
     FTradeScreen := TStationTradeScreen.Create(
-      Universe.GetPlanetName(Universe.GetCurrentPlanetIndex));
+      Universe.GetPlanetName(Universe.GetCurrentPlanetIndex),
+      Universe.GetCurrentPlanetIndex);
+      NewGame := False;
   end;
+  ShowCursor;
 end;
 
 procedure TScreenStation.Hide;

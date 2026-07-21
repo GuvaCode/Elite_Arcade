@@ -188,12 +188,9 @@ var
   i: Integer;
 
 begin
-  R3D_DrawMeshEx(FPlanetMesh, FPlanetMATERIAL, Position, self.Rotation, vector3Create(1.0,1.0,1.0));
-
-
-
+    R3D_DrawMeshEx(FPlanetMesh, FPlanetMATERIAL, Position, self.Rotation, vector3Create(1.0,1.0,1.0));
   //  R3D_DrawMeshEx(FPlanetClodsMesh, FPlanetClodsMaterial, Position, self.Rotation, vector3Create(1.0,1.0,1.0));
-    R3D_DrawMesh(FPlanetAtmosphereMesh, FPlanetAtmosphereMaterial, Position, 1.0);
+  //  R3D_DrawMesh(FPlanetAtmosphereMesh, FPlanetAtmosphereMaterial, Position, 1.0);
 
 
   for i := 0 to MAX_IMPACTS - 1 do

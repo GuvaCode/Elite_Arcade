@@ -5,7 +5,7 @@ unit ScreenLoader;
 interface
 
 uses
-  Classes, SysUtils, ScreenManager, raylib, r3d, global, SpaceEngine, EliteUniverse, GameSounds;
+  Classes, SysUtils, ScreenManager, raylib, raygui, r3d, global, SpaceEngine, EliteUniverse, GameSounds;
 
 type
   TScreenLoader = class(TGameScreen)
@@ -14,7 +14,7 @@ type
     FLoadingComplete: Boolean;
     FCurrentIndex: Integer;
     FTotalResources: Integer;
-    FBgTexture: TTexture;
+  //  FBgTexture: TTexture;
     FLoaderName: string;
     FLoadAccumulator: Double;   // Аккумулятор времени вместо FLastLoadTime
     FLoadDelay: Double;
@@ -51,17 +51,21 @@ begin
   FLoadAccumulator := 0;
   FLoadDelay := 0.016; // ~60 FPS - задержка между загрузками
 
-  FBgTexture := LoadTexture('data/textures/background/Bridge.png');
+  BgTexture := LoadTexture('data/textures/background/Bridge.png');
   ExpoTexture := LoadTexture('data/textures/gfx/Explosion.png');
 
-  GameFont := LoadFont('data/fonts/Chakra Petch Rus/ChakraPetch-Regular.otf');
-  LoadFontWithPreset(GameFont, 'data/fonts/Chakra Petch Rus/ChakraPetch-Regular.otf', 3);
+  GameFont := LoadFont('data/fonts/monocode-medium.ttf');
+  LoadFontWithPreset(GameFont, 'data/fonts/monocode-medium.ttf', 3);
+  SetTextureFilter(GameFont.texture, TEXTURE_FILTER_POINT);
+  GuiLoadStyle('data/style_cyber.rgs');
+  GuiSetFont(GameFont);
+
 end;
 
 procedure TScreenLoader.Shutdown;
 begin
-  if FBgTexture.Id > 0 then
-    UnloadTexture(FBgTexture);
+  // if FBgTexture.Id > 0 then
+  //  UnloadTexture(FBgTexture);
   UnloadTextures;
 end;
 
@@ -132,19 +136,19 @@ var
 begin
   inherited Render;
 
-  if FBgTexture.Id > 0 then
+  if BgTexture.Id > 0 then
   begin
-    ScaleX := GetScreenWidth / FBgTexture.Width;
-    ScaleY := GetScreenHeight / FBgTexture.Height;
+    ScaleX := GetScreenWidth / BgTexture.Width;
+    ScaleY := GetScreenHeight / BgTexture.Height;
 
     if ScaleX > ScaleY then
     begin
       DestWidth := GetScreenWidth;
-      DestHeight := Round(FBgTexture.Height * ScaleX);
+      DestHeight := Round(BgTexture.Height * ScaleX);
     end
     else
     begin
-      DestWidth := Round(FBgTexture.Width * ScaleY);
+      DestWidth := Round(BgTexture.Width * ScaleY);
       DestHeight := GetScreenHeight;
     end;
 
@@ -154,8 +158,8 @@ begin
       DestWidth, DestHeight
     );
 
-    SourceRect := RectangleCreate(0, 0, FBgTexture.Width, FBgTexture.Height);
-    DrawTexturePro(FBgTexture, SourceRect, DestRect, Vector2Create(0, 0), 0, WHITE);
+    SourceRect := RectangleCreate(0, 0, BgTexture.Width, BgTexture.Height);
+    DrawTexturePro(BgTexture, SourceRect, DestRect, Vector2Create(0, 0), 0, WHITE);
   end;
 
   CenterX := GetScreenWidth div 2;

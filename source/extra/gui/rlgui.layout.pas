@@ -42,25 +42,24 @@ type
     FClientMargins: TMargins;
     FRelativeLeft: Integer;
     FRelativeTop: Integer;
-    function GetComponentCount: Integer;
   protected
+    FModal: Boolean;
     procedure AlignControls; virtual;
     procedure Paint; virtual; abstract;
     function GetClientLeft: Integer; virtual;
     function GetClientTop: Integer; virtual;
     function GetClientRight: Integer; virtual;
     function GetClientBottom: Integer; virtual;
-
+    procedure SetPosition(AX, AY: Integer);
   public
     constructor Create(AParent: TControl = nil);
     destructor Destroy; override;
     procedure AddChild(Child: TControl);
-    procedure SetPosition(AX, AY: Integer);
+    procedure ClearChildren;
     procedure Draw;
     procedure DrawTooltip;
     procedure UpdateLayout;
-    property ComponentCount: Integer read GetComponentCount;
-    property Children: TList read FChildren write FChildren;
+
     property Parent: TControl read FParent;
     property Left: Integer read FLeft write FLeft;
     property Top: Integer read FTop write FTop;
@@ -72,6 +71,9 @@ type
     property Hint: string read FHint write FHint;
     property Margins: TMargins read FMargins write FMargins;
     property ClientMargins: TMargins read FClientMargins write FClientMargins;
+    property RelativeLeft: Integer read FRelativeLeft write FRelativeLeft;
+    property RelativeTop: Integer read FRelativeTop write FRelativeTop;
+    property Modal: Boolean read FModal write FModal;
     property TextAlignment: TGuiTextAlignment read FTextAlignment write FTextAlignment;
     property TextWrapMode: TGuiTextWrapMode read FTextWrapMode write FTextWrapMode;
     property TextAlignmentVertical: TGuiTextAlignmentVertical read FTextAlignmentVertical write FTextAlignmentVertical;
@@ -81,6 +83,7 @@ type
 
   TGuiManager = class(TControl)
   private
+    function HasVisibleModal: Boolean;
   protected
     procedure Paint; override;
   public
@@ -124,6 +127,7 @@ begin
   FClientMargins.SetMargins(0, 0, 0, 0);
   FRelativeLeft := 0;
   FRelativeTop := 0;
+  FModal := False;
   FTextAlignmentVertical := TEXT_ALIGN_MIDDLE;
   GuiEnableTooltip();
   if FParent <> nil then
@@ -143,7 +147,15 @@ end;
 procedure TControl.AddChild(Child: TControl);
 begin
   FChildren.Add(Child);
-  UpdateLayout;
+end;
+
+procedure TControl.ClearChildren;
+var
+  i: Integer;
+begin
+  for i := FChildren.Count - 1 downto 0 do
+    TControl(FChildren[i]).Free;
+  FChildren.Clear;
 end;
 
 procedure TControl.UpdateLayout;
@@ -195,11 +207,6 @@ begin
   end;
 end;
 
-function TControl.GetComponentCount: Integer;
-begin
-  result := FChildren.Count;
-end;
-
 procedure TControl.AlignControls;
 var
   i: Integer;
@@ -229,7 +236,6 @@ begin
     c.Width := (AvailableRight - AvailableLeft) - c.Margins.Left - c.Margins.Right;
     if c.Width < 0 then c.Width := 0;
 
-    // Сдвигаем верхнюю границу вниз
     AvailableTop := AvailableTop + c.Height + c.Margins.Top + c.Margins.Bottom;
   end;
 
@@ -244,7 +250,6 @@ begin
     c.Left := ClientLeft + AvailableLeft + c.Margins.Left;
     c.Top := ClientTop + AvailableBottom - c.Height - c.Margins.Bottom;
 
-    // Сдвигаем нижнюю границу вверх
     AvailableBottom := AvailableBottom - c.Height - c.Margins.Top - c.Margins.Bottom;
   end;
 
@@ -259,7 +264,6 @@ begin
     c.Height := (AvailableBottom - AvailableTop) - c.Margins.Top - c.Margins.Bottom;
     if c.Height < 0 then c.Height := 0;
 
-    // Сдвигаем левую границу вправо
     AvailableLeft := AvailableLeft + c.Width + c.Margins.Left + c.Margins.Right;
   end;
 
@@ -274,7 +278,6 @@ begin
     c.Top := ClientTop + AvailableTop + c.Margins.Top;
     c.Left := ClientLeft + AvailableRight - c.Width - c.Margins.Right;
 
-    // Сдвигаем правую границу влево
     AvailableRight := AvailableRight - c.Width - c.Margins.Left - c.Margins.Right;
   end;
 
@@ -292,11 +295,11 @@ begin
     if c.Height < 0 then c.Height := 0;
   end;
 
-  // ПРОХОД 6: alNone (абсолютное позиционирование)
+  // ПРОХОД 6: alNone (абсолютное позиционирование - всегда вычисляем)
   for i := 0 to FChildren.Count - 1 do
   begin
     c := TControl(FChildren[i]);
-    if (not c.Visible) or (c.Align <> alNone) then Continue;
+    if c.Align <> alNone then Continue;
 
     c.Left := ClientLeft + c.FRelativeLeft;
     c.Top := ClientTop + c.FRelativeTop;
@@ -313,10 +316,12 @@ end;
 procedure TControl.Draw;
 var
   i: Integer;
+  c: TControl;
 begin
   if not Visible then Exit;
 
-  UpdateLayout;
+  if FParent = nil then
+    UpdateLayout;
 
   GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TextAlignment);
   GuiSetStyle(DEFAULT, TEXT_ALIGNMENT_VERTICAL, TextAlignmentVertical);
@@ -329,7 +334,16 @@ begin
   GuiSetStyle(DEFAULT, TEXT_WRAP_MODE, TEXT_WRAP_NONE);
 
   for i := 0 to FChildren.Count - 1 do
-    TControl(FChildren[i]).Draw;
+  begin
+    c := TControl(FChildren[i]);
+    if (not c.Visible) then Continue;
+    if c.Align = alNone then
+    begin
+      c.Left := GetClientLeft + c.FRelativeLeft;
+      c.Top := GetClientTop + c.FRelativeTop;
+    end;
+    c.Draw;
+  end;
 end;
 
 procedure TControl.DrawTooltip;
@@ -345,6 +359,23 @@ begin
   Width := GetScreenWidth;
   Height := GetScreenHeight;
   FTextAlignmentVertical := TEXT_ALIGN_MIDDLE;
+end;
+
+function TGuiManager.HasVisibleModal: Boolean;
+var
+  i: Integer;
+  c: TControl;
+begin
+  Result := False;
+  for i := 0 to FChildren.Count - 1 do
+  begin
+    c := TControl(FChildren[i]);
+    if c.Visible and c.FModal then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
 end;
 
 procedure TGuiManager.Paint;
