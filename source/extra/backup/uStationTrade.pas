@@ -58,7 +58,7 @@ type
 
     FFuelPanel: TPanel;
     FFuelInfoLabel: TLabel;
-    FFuelSlider: TSliderBar;
+    FFuelSpinner: TSpinner;
     FFuelBuyButton: TButton;
     FFuelCostLabel: TLabel;
     FFuelCashLabel: TLabel;
@@ -67,6 +67,7 @@ type
     FPilotPanel: TPanel;
 
     FUndockLabel: TLabel;
+    FCashLabel: TLabel;
 
     FActiveTab: Integer;
     FSelectedGood: Integer;
@@ -183,6 +184,15 @@ begin
   FUndockLabel.Caption := 'Press [E] to undock';
   FUndockLabel.TextAlignment := TEXT_ALIGN_CENTER;
 
+  FCashLabel := TLabel.Create(FWindowBox);
+  FCashLabel.RelativeLeft := 10;
+  FCashLabel.RelativeTop := PANEL_H - 26;
+  FCashLabel.Width := PANEL_W;
+  FCashLabel.Height := 20;
+  FCashLabel.TextAlignment := TEXT_ALIGN_LEFT;
+  FCashLabel.Caption := 'Cash: ' + FormatCash(Universe.GetCash) + ' CR';
+
+
   FMarketPanel := TPanel.Create(FWindowBox);
   FMarketPanel.Visible := False;
   FMarketPanel.Caption := 'MARKET';
@@ -224,7 +234,7 @@ begin
   FFuelPanel.Visible := False;
   FFuelPanel.Caption := 'FUEL STATION';
   FFuelInfoLabel := TLabel.Create(FFuelPanel);
-  FFuelSlider := TSliderBar.Create(FFuelPanel);
+  FFuelSpinner := TSpinner.Create(FFuelPanel);
   FFuelBuyButton := TButton.Create(FFuelPanel);
   FFuelBuyButton.Caption := 'Buy Fuel';
   FFuelBuyButton.OnButtonClick := @OnFuelBuyClick;
@@ -327,6 +337,7 @@ begin
     TRADE_TAB_STATUS:   LayoutStatusTab;
     TRADE_TAB_SHIPYARD: LayoutShipyardTab;
   end;
+
 end;
 
 procedure TStationTradeScreen.LayoutMarketTab;
@@ -471,9 +482,9 @@ var
 begin
   FFuelPanel.Visible := True;
   FFuelPanel.RelativeLeft := 10;
-  FFuelPanel.RelativeTop := 54;
+  FFuelPanel.RelativeTop := 58;
   FFuelPanel.Width := PANEL_W - 20;
-  FFuelPanel.Height := PANEL_H - 54 - 30;
+  FFuelPanel.Height := PANEL_H - 58 - 30;
 
   MaxBuy := MAX_FUEL - Universe.Player.Fuel;
   if MaxBuy > (Universe.GetCash div FUEL_COST) then
@@ -488,13 +499,11 @@ begin
   FFuelCashLabel.RelativeLeft := 0; FFuelCashLabel.RelativeTop := 18;
   FFuelCashLabel.Width := PANEL_W - 28; FFuelCashLabel.Height := 18;
 
-  FFuelSlider.RelativeLeft := 0; FFuelSlider.RelativeTop := 42;
-  FFuelSlider.Width := PANEL_W - 120;
-  FFuelSlider.Caption := 'Fuel:';
-  FFuelSlider.CaptionRight := IntToStr(MaxBuy);
-  FFuelSlider.MinValue := 0;
-  FFuelSlider.MaxValue := MaxBuy;
-  FFuelSlider.Value := MaxBuy;
+  FFuelSpinner.RelativeLeft := 0; FFuelSpinner.RelativeTop := 42;
+  FFuelSpinner.Width := 110;
+  FFuelSpinner.MinValue := 0;
+  FFuelSpinner.MaxValue := MaxBuy;
+  FFuelSpinner.Value := MaxBuy;
 
   FFuelBuyButton.RelativeLeft := 0; FFuelBuyButton.RelativeTop := 68;
   FFuelBuyButton.Width := 120; FFuelBuyButton.Height := 28;
@@ -582,7 +591,7 @@ begin
 
   FPilotPanel.Visible := True;
   FPilotPanel.RelativeLeft := 10;
-  FPilotPanel.RelativeTop := 54 + PH1 + 10;
+  FPilotPanel.RelativeTop := 58 + PH1 + 10;
   FPilotPanel.Width := PANEL_W - 20;
   FPilotPanel.Height := PH2;
   FPilotPanel.ClearChildren;
@@ -620,18 +629,31 @@ end;
 
 procedure TStationTradeScreen.LayoutShipyardTab;
 begin
-  FPlanetPanel.Visible := True;
+ { FPlanetPanel.Visible := True;
   FPlanetPanel.RelativeLeft := 10;
-  FPlanetPanel.RelativeTop := 54;
+  FPlanetPanel.RelativeTop := 58;
   FPlanetPanel.Width := PANEL_W - 20;
-  FPlanetPanel.Height := PANEL_H - 54 - 30;
+  FPlanetPanel.Height := PANEL_H - 58 - 30;
   FPlanetPanel.ClearChildren;
-  FPlanetPanel.ClientMargins.SetMargins(0, 0, 0, 0);
+  FPlanetPanel.ClientMargins.SetMargins(0, 0, 0, 0);}
+  {
+  with TLabel.Create(FPlanetPanel) do
+  begin
+    Caption := 'SHIPYARD';
+    RelativeLeft := 0;
+    RelativeTop := 0;
+    Width := PANEL_W - 28;
+    Height := 20;
+  end;
 
-  with TLabel.Create(FPlanetPanel) do begin
-    Caption := 'SHIPYARD'; RelativeLeft := 0; RelativeTop := 0; Width := PANEL_W - 28; Height := 20; end;
-  with TLabel.Create(FPlanetPanel) do begin
-    Caption := 'Coming soon...'; RelativeLeft := 0; RelativeTop := 24; Width := PANEL_W - 28; Height := 20; end;
+  with TLabel.Create(FPlanetPanel) do
+  begin
+    Caption := 'Coming soon...';
+    RelativeLeft := 0; RelativeTop := 24;
+    Width := PANEL_W - 28;
+    Height := 20;
+  end;
+  }
 end;
 
 procedure TStationTradeScreen.OnTabChange(Sender: TObject; Active: Integer);
@@ -643,6 +665,7 @@ begin
   BuildMarketList;
   BuildCargoList;
   LayoutTabs;
+  FCashLabel.Caption := 'Cash: ' + FormatCash(Universe.GetCash) + ' CR';
 end;
 
 procedure TStationTradeScreen.OnMarketSelect(Sender: TObject; Active: Integer);
@@ -711,14 +734,14 @@ procedure TStationTradeScreen.OnFuelBuyClick(Sender: TObject);
 var
   FuelAmount: Integer;
 begin
-  FuelAmount := Round(FFuelSlider.Value);
+  FuelAmount := Round(FFuelSpinner.Value);
   if FuelAmount > 0 then
     Universe.BuyFuel(FuelAmount);
 end;
 
 procedure TStationTradeScreen.OnWindowClose(Sender: TObject);
 begin
-  FConfirmDialog.Show('Undock', 'Покинуть станцию ' + FStationName + '?', 'Yes;No');
+  FConfirmDialog.Show('Undock', 'Undock from the station ' + FStationName + '?', 'Yes;No');
 end;
 
 procedure TStationTradeScreen.OnUndockConfirm(Sender: TObject; Button: Integer);

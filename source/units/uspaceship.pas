@@ -151,7 +151,7 @@ type
     property IsDying: Boolean read FIsDying;
     property ExplosionEffect: TExplosionEffect read FExplosionEffect write FExplosionEffect;  // Эффект взрыва
     property EnergyTrail: Single read FEnergyTrail write FEnergyTrail;
-    property EngineIndex: Integer read FEngineIndex;
+    property EngineIndex: Integer read FEngineIndex write FEngineIndex;
     property BoostActive: Boolean read FBoostActive;
     property ShipRaiting: TShipRaiting read FShipRaiting write FShipRaiting;
     property ShootTimer: Single read FShootTimer write FShootTimer;
@@ -161,11 +161,14 @@ type
   TPlayerShip = class(TSpaceShip)
   private
     FEnableLight: Boolean;
-    FPrevWasMoving: Boolean;     // Предыдущее состояние движения
-    FIsMoving: Boolean;          // Текущее состояние движения
+    FPrevWasMoving: Boolean;
+    FIsMoving: Boolean;
     FCurrentSoundLaser, FCurrentSoundHit: Integer;
-    FSearchlight: TR3D_Light;    // Только один источник
+    FSearchlight: TR3D_Light;
     FEnergyLowPlayed, FOverheatSoundPlayed: Boolean;
+    FMissileManagerObj: TObject;
+    FTargetEntity: TSpaceActor;
+    FMissileFiredCooldown: Single;
     procedure SetEnableLight(AValue: Boolean);
     procedure Shoot; override;
     function GetEnableLight: Boolean;
@@ -176,11 +179,21 @@ type
     destructor Destroy; override;
     procedure OnCollision(const Actor: TSpaceActor); override;
     procedure Update(const DeltaTime: Single); override;
-    procedure UpdateEngineSounds; // Обновление звуков двигателя
+    procedure UpdateEngineSounds;
     procedure DrawUI;
+
+    procedure FireMissile;
+    procedure SelectNextMissile;
+    procedure SelectPrevMissile;
+    procedure ArmMissile;
+    procedure DisarmMissile;
+    procedure LockTarget(ATarget: TSpaceActor);
+    procedure ClearTarget;
+
     property Searchlight: TR3D_Light read FSearchlight;
     property EnableLight: Boolean read GetEnableLight write SetEnableLight;
-
+    property MissileManager: TObject read FMissileManagerObj;
+    property TargetEntity: TSpaceActor read FTargetEntity write FTargetEntity;
   end;
 
 implementation
@@ -560,6 +573,18 @@ begin
   if FHullHealth <= 0 then
   begin
     FHullHealth := 0;
+
+    if (DamageSource is TLaser) then
+    begin
+      if (DamageSource as TLaser).Shooter is TPlayerShip then
+        Universe.AddKill;
+    end
+    else if (DamageSource is TMissile) then
+    begin
+      if (DamageSource as TMissile).ParentActor is TPlayerShip then
+        Universe.AddKill;
+    end;
+
     Kill;
     Result := True;
   end;
@@ -1130,11 +1155,15 @@ begin
   FCurrentSoundHit := 0;
   FEnergyLowPlayed := False;
   FEnableLight := False;
+  FMissileManagerObj := TMissileManager.Create;
+  FTargetEntity := nil;
+  FMissileFiredCooldown := 0;
   SetupLight;
 end;
 
 destructor TPlayerShip.Destroy;
 begin
+  FMissileManagerObj.Free;
   if R3D_IsLightValid(FSearchlight) then
     R3D_DestroyLight(FSearchlight);
   inherited Destroy;
@@ -1146,10 +1175,13 @@ begin
 
   if (Actor is TSpaceActor) and not (Actor is TLaser) and not (Actor is TPLanet) then
   begin
-    if not IsSoundPlaying(ShipHit) then
+    if GetSpeed() > 0.7 then
     begin
-      SetSoundVolume(ShipHit, FXSoundVolume);
-      PlaySound(ShipHit);
+      if not IsSoundPlaying(ShipHit) then
+      begin
+        SetSoundVolume(ShipHit, FXSoundVolume);
+        PlaySound(ShipHit);
+      end;
     end;
   end;
 
@@ -1178,8 +1210,18 @@ begin
     R3D_SetLightPosition(FSearchlight, Vector3Add(Position, GetForward(1)));
   end;
 
+  // Update missile cooldown
+  if FMissileFiredCooldown > 0 then
+    FMissileFiredCooldown := FMissileFiredCooldown - DeltaTime;
 
+  // Sync missile manager with player data
+  TMissileManager(FMissileManagerObj).SyncFromPlayer(
+    Universe.Player.MissileCount,
+    Universe.Player.HardenedMissiles
+  );
 
+  // Update missile manager
+  TMissileManager(FMissileManagerObj).Update(DeltaTime);
 
   UpdateEngineSounds;
 end;
@@ -1205,6 +1247,11 @@ var
   TextPos: TVector2;
   TextSize: TVector2;
   Bars: THudBars;
+  Mgr: TMissileManager;
+  MissileY: Integer;
+  MissileColor: TColorB;
+  I: Integer;
+  TargetDist: Single;
 begin
   FontSize := 10;
   CurrentSpeed := GetSpeed() * 5;
@@ -1262,9 +1309,112 @@ begin
       TextPos := Vector2Create(BarX + 22, BarY - TextSize.y - 5);
       DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, ORANGE);
     end;
+
+    // === MISSILE STATUS (top-left corner) ===
+    Mgr := TMissileManager(FMissileManagerObj);
+    MissileY := 10;
+
+    case Mgr.GetStatus of
+      msSafe:
+        TextStr := 'MISSILES: SAFE';
+      msArmed:
+        TextStr := Format('MISSILES: ARMED [%d/%d]', [Mgr.GetMissileCount, Mgr.PylonCount]);
+      msTargetLocked:
+        TextStr := Format('MISSILE: LOCKED [%d/%d]', [Mgr.GetMissileCount, Mgr.PylonCount]);
+    else
+      TextStr := 'MISSILES: NONE';
+    end;
+
+    if Mgr.GetMissileCount = 0 then
+      MissileColor := DARKGRAY
+    else if Mgr.GetStatus = msTargetLocked then
+      MissileColor := RED
+    else if Mgr.GetStatus = msArmed then
+      MissileColor := YELLOW
+    else
+      MissileColor := WHITE;
+
+    TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
+    TextPos := Vector2Create(10, MissileY);
+    DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, MissileColor);
+
+    // Draw pylon indicators
+    for I := 0 to Mgr.PylonCount - 1 do
+    begin
+      if I < Mgr.GetMissileCount then
+        DrawRectangle(10 + I * 12, MissileY + 14, 8, 8, RED)
+      else
+        DrawRectangle(10 + I * 12, MissileY + 14, 8, 8, DARKGRAY);
+    end;
+
+    // Target info
+    if (Mgr.Target <> nil) and not Mgr.Target.IsDead then
+    begin
+      TargetDist := Vector3Distance(Position, Mgr.Target.Position);
+      TextStr := Format('TARGET: %.1f', [TargetDist]);
+      TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
+      TextPos := Vector2Create(60, MissileY);
+      DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, ORANGE);
+    end;
+
   finally
     Bars.Free;
   end;
+end;
+
+procedure TPlayerShip.FireMissile;
+var
+  NewMissile: TMissile;
+  ForwardDir: TVector3;
+  Mgr: TMissileManager;
+begin
+  if FMissileFiredCooldown > 0 then Exit;
+  Mgr := TMissileManager(FMissileManagerObj);
+  if not Mgr.CanFire then Exit;
+  if Mgr.Target = nil then Exit;
+
+  ForwardDir := GetForward;
+  NewMissile := TMissile.Create(Engine, Position, Mgr.Target, ForwardDir);
+  NewMissile.ParentActor := Self;
+
+  if NewMissile <> nil then
+  begin
+    Engine.Add(NewMissile);
+    Mgr.RemoveMissile(Mgr.ActivePylon);
+    Universe.UseMissile;
+    Mgr.SelectNextPylon;
+    FMissileFiredCooldown := 0.5;
+  end;
+end;
+
+procedure TPlayerShip.SelectNextMissile;
+begin
+  TMissileManager(FMissileManagerObj).SelectNextPylon;
+end;
+
+procedure TPlayerShip.SelectPrevMissile;
+begin
+  TMissileManager(FMissileManagerObj).SelectPrevPylon;
+end;
+
+procedure TPlayerShip.ArmMissile;
+begin
+  TMissileManager(FMissileManagerObj).ArmMissile;
+end;
+
+procedure TPlayerShip.DisarmMissile;
+begin
+  TMissileManager(FMissileManagerObj).DisarmMissile;
+end;
+
+procedure TPlayerShip.LockTarget(ATarget: TSpaceActor);
+begin
+  TMissileManager(FMissileManagerObj).LockTarget(ATarget);
+end;
+
+procedure TPlayerShip.ClearTarget;
+begin
+  TMissileManager(FMissileManagerObj).ClearTarget;
 end;
 
 procedure TPlayerShip.UpdateEngineSounds;

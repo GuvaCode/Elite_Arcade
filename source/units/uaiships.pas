@@ -84,7 +84,7 @@ type
   end;
 
 implementation
-uses uStation, uLaser;
+uses uStation, uLaser, uMissle;
 
 { === Helpers === }
 
@@ -908,6 +908,8 @@ begin
   // Определяем агрессора
   if Actor is TLaser then
     Aggressor := TLaser(Actor).Shooter
+  else if Actor is TMissile then
+    Aggressor := Actor.ParentActor
   else if Actor is TSpaceShip then
     Aggressor := Actor
   else

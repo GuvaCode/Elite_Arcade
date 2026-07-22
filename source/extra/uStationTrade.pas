@@ -6,13 +6,15 @@ interface
 
 uses
   Classes, SysUtils, raylib, raymath, raygui, global, EliteUniverse, r3d,
-  rlgui.layout, rlgui.components;
+  rlgui.layout, rlgui.components, uequipment;
 
 const
   TRADE_TAB_MARKET = 0;
   TRADE_TAB_FUEL = 1;
   TRADE_TAB_STATUS = 2;
   TRADE_TAB_SHIPYARD = 3;
+  TRADE_TAB_EQUIPMENT = 4;
+  TRADE_TAB_CONTRACTS = 5;
 
   PANEL_W = 800;
   PANEL_H = 600;
@@ -58,15 +60,37 @@ type
 
     FFuelPanel: TPanel;
     FFuelInfoLabel: TLabel;
-    FFuelSlider: TSliderBar;
+    FFuelSpinner: TSpinner;
     FFuelBuyButton: TButton;
     FFuelCostLabel: TLabel;
     FFuelCashLabel: TLabel;
+
+    FShipyardPanel: TPanel;
+    FShipList: TListView;
+    FShipInfoLabel: TLabel;
+    FShipPriceLabel: TLabel;
+    FShipBuyButton: TButton;
+    FShipCurrentLabel: TLabel;
+    FSelectedShip: Integer;
+
+    FEquipmentPanel: TPanel;
+    FEquipmentList: TListView;
+    FEquipmentInfoLabel: TLabel;
+    FEquipmentPriceLabel: TLabel;
+    FEquipmentBuyButton: TButton;
+    FSelectedEquipment: Integer;
+
+    FContractsPanel: TPanel;
+    FContractsList: TListView;
+    FContractsInfoLabel: TLabel;
+    FContractsAcceptButton: TButton;
+    FSelectedContract: Integer;
 
     FPlanetPanel: TPanel;
     FPilotPanel: TPanel;
 
     FUndockLabel: TLabel;
+    FCashLabel: TLabel;
 
     FActiveTab: Integer;
     FSelectedGood: Integer;
@@ -101,12 +125,20 @@ type
     procedure OnUndockConfirm(Sender: TObject; Button: Integer);
     procedure OnBuySpinnerChange(Sender: TObject; Value: Integer);
     procedure OnSellSpinnerChange(Sender: TObject; Value: Integer);
+    procedure OnShipSelect(Sender: TObject; Active: Integer);
+    procedure OnShipBuyClick(Sender: TObject);
+    procedure OnEquipmentSelect(Sender: TObject; Active: Integer);
+    procedure OnEquipmentBuyClick(Sender: TObject);
+    procedure OnContractSelect(Sender: TObject; Active: Integer);
+    procedure OnContractAcceptClick(Sender: TObject);
 
     procedure LayoutTabs;
     procedure LayoutMarketTab;
     procedure LayoutFuelTab;
     procedure LayoutStatusTab;
     procedure LayoutShipyardTab;
+    procedure LayoutEquipmentTab;
+    procedure LayoutContractsTab;
     procedure HideAllTabs;
   public
     constructor Create(const AStationName: string; StationIndex: Integer);
@@ -172,7 +204,7 @@ begin
   FTabBar.RelativeTop := 28;
   FTabBar.Width := PANEL_W - 20;
   FTabBar.Height := 24;
-  FTabBar.Caption := 'Market;Fuel;Status;Shipyard';
+  FTabBar.Caption := 'Market;Fuel;Status;Shipyard;Equipment;Contracts';
   FTabBar.OnChange := @OnTabChange;
 
   FUndockLabel := TLabel.Create(FWindowBox);
@@ -182,6 +214,15 @@ begin
   FUndockLabel.Height := 20;
   FUndockLabel.Caption := 'Press [E] to undock';
   FUndockLabel.TextAlignment := TEXT_ALIGN_CENTER;
+
+  FCashLabel := TLabel.Create(FWindowBox);
+  FCashLabel.RelativeLeft := 10;
+  FCashLabel.RelativeTop := PANEL_H - 26;
+  FCashLabel.Width := PANEL_W;
+  FCashLabel.Height := 20;
+  FCashLabel.TextAlignment := TEXT_ALIGN_LEFT;
+  FCashLabel.Caption := 'Cash: ' + FormatCash(Universe.GetCash) + ' CR';
+
 
   FMarketPanel := TPanel.Create(FWindowBox);
   FMarketPanel.Visible := False;
@@ -196,6 +237,7 @@ begin
   FBuyPriceLabel := TLabel.Create(FBuyPanel);
   FBuyAvailLabel := TLabel.Create(FBuyPanel);
   FBuyCargoLabel := TLabel.Create(FBuyPanel);
+
   FBuySpinner := TSpinner.Create(FBuyPanel);  //TSliderBar.Create(FBuyPanel);
   FBuySpinner.OnChange  := @OnBuySpinnerChange;
 
@@ -224,12 +266,48 @@ begin
   FFuelPanel.Visible := False;
   FFuelPanel.Caption := 'FUEL STATION';
   FFuelInfoLabel := TLabel.Create(FFuelPanel);
-  FFuelSlider := TSliderBar.Create(FFuelPanel);
+  FFuelSpinner := TSpinner.Create(FFuelPanel);
   FFuelBuyButton := TButton.Create(FFuelPanel);
   FFuelBuyButton.Caption := 'Buy Fuel';
   FFuelBuyButton.OnButtonClick := @OnFuelBuyClick;
   FFuelCostLabel := TLabel.Create(FFuelPanel);
   FFuelCashLabel := TLabel.Create(FFuelPanel);
+
+  FShipyardPanel := TPanel.Create(FWindowBox);
+  FShipyardPanel.Visible := False;
+  FShipyardPanel.Caption := 'SHIPYARD';
+  FShipList := TListView.Create(FShipyardPanel);
+  FShipList.OnChange := @OnShipSelect;
+  FShipInfoLabel := TLabel.Create(FShipyardPanel);
+  FShipPriceLabel := TLabel.Create(FShipyardPanel);
+  FShipBuyButton := TButton.Create(FShipyardPanel);
+  FShipBuyButton.Caption := 'Buy Ship';
+  FShipBuyButton.OnButtonClick := @OnShipBuyClick;
+  FShipCurrentLabel := TLabel.Create(FShipyardPanel);
+  FSelectedShip := -1;
+
+  FEquipmentPanel := TPanel.Create(FWindowBox);
+  FEquipmentPanel.Visible := False;
+  FEquipmentPanel.Caption := 'EQUIPMENT';
+  FEquipmentList := TListView.Create(FEquipmentPanel);
+  FEquipmentList.OnChange := @OnEquipmentSelect;
+  FEquipmentInfoLabel := TLabel.Create(FEquipmentPanel);
+  FEquipmentPriceLabel := TLabel.Create(FEquipmentPanel);
+  FEquipmentBuyButton := TButton.Create(FEquipmentPanel);
+  FEquipmentBuyButton.Caption := 'Buy';
+  FEquipmentBuyButton.OnButtonClick := @OnEquipmentBuyClick;
+  FSelectedEquipment := -1;
+
+  FContractsPanel := TPanel.Create(FWindowBox);
+  FContractsPanel.Visible := False;
+  FContractsPanel.Caption := 'PASSENGER CONTRACTS';
+  FContractsList := TListView.Create(FContractsPanel);
+  FContractsList.OnChange := @OnContractSelect;
+  FContractsInfoLabel := TLabel.Create(FContractsPanel);
+  FContractsAcceptButton := TButton.Create(FContractsPanel);
+  FContractsAcceptButton.Caption := 'Accept';
+  FContractsAcceptButton.OnButtonClick := @OnContractAcceptClick;
+  FSelectedContract := -1;
 
   FPlanetPanel := TPanel.Create(FWindowBox);
   FPlanetPanel.Visible := False;
@@ -314,6 +392,9 @@ begin
   FCargoPanel.Visible := False;
   FSellPanel.Visible := False;
   FFuelPanel.Visible := False;
+  FShipyardPanel.Visible := False;
+  FEquipmentPanel.Visible := False;
+  FContractsPanel.Visible := False;
   FPlanetPanel.Visible := False;
   FPilotPanel.Visible := False;
 end;
@@ -322,11 +403,14 @@ procedure TStationTradeScreen.LayoutTabs;
 begin
   HideAllTabs;
   case FActiveTab of
-    TRADE_TAB_MARKET:   LayoutMarketTab;
-    TRADE_TAB_FUEL:     LayoutFuelTab;
-    TRADE_TAB_STATUS:   LayoutStatusTab;
-    TRADE_TAB_SHIPYARD: LayoutShipyardTab;
+    TRADE_TAB_MARKET:     LayoutMarketTab;
+    TRADE_TAB_FUEL:       LayoutFuelTab;
+    TRADE_TAB_STATUS:     LayoutStatusTab;
+    TRADE_TAB_SHIPYARD:   LayoutShipyardTab;
+    TRADE_TAB_EQUIPMENT:  LayoutEquipmentTab;
+    TRADE_TAB_CONTRACTS:  LayoutContractsTab;
   end;
+
 end;
 
 procedure TStationTradeScreen.LayoutMarketTab;
@@ -471,9 +555,9 @@ var
 begin
   FFuelPanel.Visible := True;
   FFuelPanel.RelativeLeft := 10;
-  FFuelPanel.RelativeTop := 54;
+  FFuelPanel.RelativeTop := 58;
   FFuelPanel.Width := PANEL_W - 20;
-  FFuelPanel.Height := PANEL_H - 54 - 30;
+  FFuelPanel.Height := PANEL_H - 58 - 30;
 
   MaxBuy := MAX_FUEL - Universe.Player.Fuel;
   if MaxBuy > (Universe.GetCash div FUEL_COST) then
@@ -488,19 +572,18 @@ begin
   FFuelCashLabel.RelativeLeft := 0; FFuelCashLabel.RelativeTop := 18;
   FFuelCashLabel.Width := PANEL_W - 28; FFuelCashLabel.Height := 18;
 
-  FFuelSlider.RelativeLeft := 0; FFuelSlider.RelativeTop := 42;
-  FFuelSlider.Width := PANEL_W - 120;
-  FFuelSlider.Caption := 'Fuel:';
-  FFuelSlider.CaptionRight := IntToStr(MaxBuy);
-  FFuelSlider.MinValue := 0;
-  FFuelSlider.MaxValue := MaxBuy;
-  FFuelSlider.Value := MaxBuy;
+  FFuelSpinner.RelativeLeft := 0; FFuelSpinner.RelativeTop := 42;
+  FFuelSpinner.Width := 110;
+  FFuelSpinner.MinValue := 0;
+  FFuelSpinner.MaxValue := MaxBuy;
+  FFuelSpinner.Value := MaxBuy;
 
-  FFuelBuyButton.RelativeLeft := 0; FFuelBuyButton.RelativeTop := 68;
-  FFuelBuyButton.Width := 120; FFuelBuyButton.Height := 28;
+  FFuelBuyButton.RelativeLeft := FFuelSpinner.Width + 6; FFuelBuyButton.RelativeTop := 42;
+  FFuelBuyButton.Width := 100; FFuelBuyButton.Height := 24;
+  FFuelBuyButton.TextAlignment := TEXT_ALIGN_CENTER;
 
   FFuelCostLabel.Caption := Format('Cost: %s CR per 0.1 LY', [FormatPrice(FUEL_COST)]);
-  FFuelCostLabel.RelativeLeft := 0; FFuelCostLabel.RelativeTop := 100;
+  FFuelCostLabel.RelativeLeft := 0; FFuelCostLabel.RelativeTop := 72;
   FFuelCostLabel.Width := PANEL_W - 28; FFuelCostLabel.Height := 18;
 end;
 
@@ -615,23 +698,207 @@ begin
     Width := PANEL_W - 28;
     Height := 18;
   end;
+
+  with TLabel.Create(FPilotPanel) do begin
+    Caption := 'Rating: ' + Universe.GetRatingName + ' (' + IntToStr(Universe.GetKillCount) + ' kills)';
+    RelativeLeft := 4;
+    LT :=  LT + 20;
+    RelativeTop := LT;
+    Width := PANEL_W - 28;
+    Height := 18;
+  end;
+
+  with TLabel.Create(FPilotPanel) do begin
+    Caption := 'Ship: ' + Universe.GetPlayerShipDef.Name;
+    RelativeLeft := 4;
+    LT :=  LT + 20;
+    RelativeTop := LT;
+    Width := PANEL_W - 28;
+    Height := 18;
+  end;
+
+  with TLabel.Create(FPilotPanel) do begin
+    Caption := Format('Passengers: %d / %d', [Universe.GetPassengerCount, Universe.Player.PassengerBerths]);
+    RelativeLeft := 4;
+    LT :=  LT + 20;
+    RelativeTop := LT;
+    Width := PANEL_W - 28;
+    Height := 18;
+  end;
 end;
 
 
 procedure TStationTradeScreen.LayoutShipyardTab;
+var
+  I: Integer;
+  ShipDef: TShipDefinition;
+  TradeIn, Price: Integer;
+  S, ItemText: string;
+  PW: Integer;
 begin
-  FPlanetPanel.Visible := True;
-  FPlanetPanel.RelativeLeft := 10;
-  FPlanetPanel.RelativeTop := 54;
-  FPlanetPanel.Width := PANEL_W - 20;
-  FPlanetPanel.Height := PANEL_H - 54 - 30;
-  FPlanetPanel.ClearChildren;
-  FPlanetPanel.ClientMargins.SetMargins(0, 0, 0, 0);
+  PW := PANEL_W - 20;
 
-  with TLabel.Create(FPlanetPanel) do begin
-    Caption := 'SHIPYARD'; RelativeLeft := 0; RelativeTop := 0; Width := PANEL_W - 28; Height := 20; end;
-  with TLabel.Create(FPlanetPanel) do begin
-    Caption := 'Coming soon...'; RelativeLeft := 0; RelativeTop := 24; Width := PANEL_W - 28; Height := 20; end;
+  FShipyardPanel.Visible := True;
+  FShipyardPanel.RelativeLeft := 10;
+  FShipyardPanel.RelativeTop := 58;
+  FShipyardPanel.Width := PW;
+  FShipyardPanel.Height := PANEL_H - 58 - 30;
+
+  // Список кораблей — левая половина
+  S := '';
+  for I := 0 to ShipDefCount - 1 do
+  begin
+    ShipDef := ShipDefs[I];
+    Price := ShipDef.BasePrice;
+    TradeIn := Universe.GetShipTradeInValue;
+
+    if I = Universe.Player.ShipIndex then
+      ItemText := '> ' + ShipDef.Name + ' (YOURS)'
+    else
+      ItemText := ShipDef.Name + '  ' + IntToStr(Price - TradeIn) + ' CR';
+
+    if S <> '' then S := S + ';' + ItemText
+    else S := ItemText;
+  end;
+  FShipList.Caption := S;
+  FShipList.RelativeLeft := 0;
+  FShipList.RelativeTop := 0;
+  FShipList.Width := 300;
+  FShipList.Height := 200;
+
+  // Правая часть — инфо о корабле
+  FShipCurrentLabel.Caption := 'Current: ' + Universe.GetPlayerShipDef.Name;
+  FShipCurrentLabel.RelativeLeft := 310;
+  FShipCurrentLabel.RelativeTop := 0;
+  FShipCurrentLabel.Width := PW - 320;
+  FShipCurrentLabel.Height := 18;
+
+  FShipInfoLabel.Caption := 'Select a ship to view details';
+  FShipInfoLabel.RelativeLeft := 310;
+  FShipInfoLabel.RelativeTop := 22;
+  FShipInfoLabel.Width := PW - 320;
+  FShipInfoLabel.Height := 100;
+
+  FShipPriceLabel.Caption := '';
+  FShipPriceLabel.RelativeLeft := 310;
+  FShipPriceLabel.RelativeTop := 124;
+  FShipPriceLabel.Width := PW - 320;
+  FShipPriceLabel.Height := 18;
+
+  FShipBuyButton.RelativeLeft := 310;
+  FShipBuyButton.RelativeTop := 148;
+  FShipBuyButton.Width := 150;
+  FShipBuyButton.Height := 24;
+  FShipBuyButton.TextAlignment := TEXT_ALIGN_CENTER;
+  FShipBuyButton.Visible := False;
+end;
+
+procedure TStationTradeScreen.LayoutEquipmentTab;
+var
+  I: Integer;
+  EqID: TEquipmentType;
+  S, ItemText: string;
+  PW: Integer;
+  Planet: TPlanet;
+begin
+  PW := PANEL_W - 20;
+
+  FEquipmentPanel.Visible := True;
+  FEquipmentPanel.RelativeLeft := 10;
+  FEquipmentPanel.RelativeTop := 58;
+  FEquipmentPanel.Width := PW;
+  FEquipmentPanel.Height := PANEL_H - 58 - 30;
+
+  Planet := Universe.GetCurrentPlanet;
+
+  S := '';
+  for I := 0 to Ord(High(TEquipmentType)) do
+  begin
+    EqID := TEquipmentType(I);
+    if EqID = eqNone then Continue;
+    if EquipmentDefs[EqID].TechLevel > Planet.TechLevel then Continue;
+
+    ItemText := Format('%-25s  TL%-2d  %6d CR',
+      [EquipmentDefs[EqID].Name, EquipmentDefs[EqID].TechLevel, EquipmentDefs[EqID].Price]);
+
+    if S <> '' then S := S + ';' + ItemText
+    else S := ItemText;
+  end;
+  if S = '' then S := '(no equipment available)';
+  FEquipmentList.Caption := S;
+
+  FEquipmentList.RelativeLeft := 0;
+  FEquipmentList.RelativeTop := 0;
+  FEquipmentList.Width := PW;
+  FEquipmentList.Height := 200;
+
+  FEquipmentInfoLabel.Caption := 'Select equipment to view details';
+  FEquipmentInfoLabel.RelativeLeft := 0;
+  FEquipmentInfoLabel.RelativeTop := 208;
+  FEquipmentInfoLabel.Width := PW;
+  FEquipmentInfoLabel.Height := 60;
+
+  FEquipmentPriceLabel.Caption := '';
+  FEquipmentPriceLabel.RelativeLeft := 0;
+  FEquipmentPriceLabel.RelativeTop := 272;
+  FEquipmentPriceLabel.Width := PW - 160;
+  FEquipmentPriceLabel.Height := 18;
+
+  FEquipmentBuyButton.RelativeLeft := PW - 150;
+  FEquipmentBuyButton.RelativeTop := 270;
+  FEquipmentBuyButton.Width := 150;
+  FEquipmentBuyButton.Height := 24;
+  FEquipmentBuyButton.TextAlignment := TEXT_ALIGN_CENTER;
+  FEquipmentBuyButton.Visible := False;
+end;
+
+procedure TStationTradeScreen.LayoutContractsTab;
+var
+  I: Integer;
+  P: TPassengerContract;
+  S, ItemText: string;
+  PW: Integer;
+begin
+  PW := PANEL_W - 20;
+
+  FContractsPanel.Visible := True;
+  FContractsPanel.RelativeLeft := 10;
+  FContractsPanel.RelativeTop := 58;
+  FContractsPanel.Width := PW;
+  FContractsPanel.Height := PANEL_H - 58 - 30;
+
+  Universe.GeneratePassengerContracts(Universe.GetCurrentPlanet.TechLevel, GameClock);
+
+  S := '';
+  for I := 0 to Universe.GetPassengerCount - 1 do
+  begin
+    P := Universe.GetPassenger(I);
+    ItemText := Format('%-20s  ->%-12s  Fee:%5d  Adv:%5d',
+      [P.Name, Universe.GetPlanetName(P.DestPlanet), P.Fee, P.Advance]);
+
+    if S <> '' then S := S + ';' + ItemText
+    else S := ItemText;
+  end;
+  if S = '' then S := '(no contracts available)';
+  FContractsList.Caption := S;
+
+  FContractsList.RelativeLeft := 0;
+  FContractsList.RelativeTop := 0;
+  FContractsList.Width := PW;
+  FContractsList.Height := 200;
+
+  FContractsInfoLabel.Caption := 'Select a contract to view details';
+  FContractsInfoLabel.RelativeLeft := 0;
+  FContractsInfoLabel.RelativeTop := 208;
+  FContractsInfoLabel.Width := PW;
+  FContractsInfoLabel.Height := 60;
+
+  FContractsAcceptButton.RelativeLeft := PW - 150;
+  FContractsAcceptButton.RelativeTop := 270;
+  FContractsAcceptButton.Width := 150;
+  FContractsAcceptButton.Height := 24;
+  FContractsAcceptButton.TextAlignment := TEXT_ALIGN_CENTER;
+  FContractsAcceptButton.Visible := False;
 end;
 
 procedure TStationTradeScreen.OnTabChange(Sender: TObject; Active: Integer);
@@ -643,6 +910,7 @@ begin
   BuildMarketList;
   BuildCargoList;
   LayoutTabs;
+  FCashLabel.Caption := 'Cash: ' + FormatCash(Universe.GetCash) + ' CR';
 end;
 
 procedure TStationTradeScreen.OnMarketSelect(Sender: TObject; Active: Integer);
@@ -711,14 +979,14 @@ procedure TStationTradeScreen.OnFuelBuyClick(Sender: TObject);
 var
   FuelAmount: Integer;
 begin
-  FuelAmount := Round(FFuelSlider.Value);
+  FuelAmount := Round(FFuelSpinner.Value);
   if FuelAmount > 0 then
     Universe.BuyFuel(FuelAmount);
 end;
 
 procedure TStationTradeScreen.OnWindowClose(Sender: TObject);
 begin
-  FConfirmDialog.Show('Undock', 'Покинуть станцию ' + FStationName + '?', 'Yes;No');
+  FConfirmDialog.Show('Undock', 'Undock from the station ' + FStationName + '?', 'Yes;No');
 end;
 
 procedure TStationTradeScreen.OnUndockConfirm(Sender: TObject; Button: Integer);
@@ -736,6 +1004,126 @@ procedure TStationTradeScreen.OnSellSpinnerChange(Sender: TObject;
   Value: Integer);
 begin
   FSellAmount := Value;
+end;
+
+procedure TStationTradeScreen.OnShipSelect(Sender: TObject; Active: Integer);
+var
+  ShipDef: TShipDefinition;
+  TradeIn, Price: Integer;
+begin
+  FSelectedShip := Active;
+  if (FSelectedShip >= 0) and (FSelectedShip < ShipDefCount) then
+  begin
+    ShipDef := ShipDefs[FSelectedShip];
+    TradeIn := Universe.GetShipTradeInValue;
+    Price := ShipDef.BasePrice;
+
+    FShipInfoLabel.Caption :=
+      ShipDef.Name + LineEnding +
+      LineEnding +
+      'Shield: ' + IntToStr(Round(ShipDef.MaxShield)) + LineEnding +
+      'Hull: ' + IntToStr(Round(ShipDef.MaxHull)) + LineEnding +
+      'Speed: ' + IntToStr(Round(ShipDef.MaxSpeed)) + LineEnding +
+      'Cargo: ' + IntToStr(ShipDef.CargoCapacity) + 't' + LineEnding +
+      'Missiles: ' + IntToStr(ShipDef.MissilePylons) + LineEnding +
+      LineEnding +
+      ShipDef.Description;
+
+    if FSelectedShip = Universe.Player.ShipIndex then
+    begin
+      FShipPriceLabel.Caption := 'This is your current ship';
+      FShipBuyButton.Visible := False;
+    end
+    else
+    begin
+      FShipPriceLabel.Caption := 'Price: ' + IntToStr(Price - TradeIn) + ' CR  (Trade-in: ' + IntToStr(TradeIn) + ' CR)';
+      FShipBuyButton.Visible := True;
+    end;
+  end;
+end;
+
+procedure TStationTradeScreen.OnShipBuyClick(Sender: TObject);
+begin
+  if (FSelectedShip >= 0) and (FSelectedShip < ShipDefCount) then
+  begin
+    if Universe.BuyShip(FSelectedShip) then
+    begin
+      LayoutShipyardTab;
+      FCashLabel.Caption := 'Cash: ' + FormatCash(Universe.GetCash) + ' CR';
+    end;
+  end;
+end;
+
+procedure TStationTradeScreen.OnEquipmentSelect(Sender: TObject; Active: Integer);
+var
+  I, EqIndex: Integer;
+  EqID: TEquipmentType;
+  Planet: TPlanet;
+begin
+  FSelectedEquipment := -1;
+  EqIndex := 0;
+  Planet := Universe.GetCurrentPlanet;
+
+  for I := 0 to Ord(High(TEquipmentType)) do
+  begin
+    EqID := TEquipmentType(I);
+    if EqID = eqNone then Continue;
+    if EquipmentDefs[EqID].TechLevel > Planet.TechLevel then Continue;
+
+    if EqIndex = Active then
+    begin
+      FSelectedEquipment := I;
+      Break;
+    end;
+    Inc(EqIndex);
+  end;
+
+    if FSelectedEquipment >= 0 then
+    begin
+      EqID := TEquipmentType(FSelectedEquipment);
+    FEquipmentInfoLabel.Caption := EquipmentDefs[EqID].Description;
+    FEquipmentPriceLabel.Caption := 'Price: ' + IntToStr(EquipmentDefs[EqID].Price) + ' CR  |  Cash: ' + FormatCash(Universe.GetCash) + ' CR';
+    FEquipmentBuyButton.Visible := True;
+  end;
+end;
+
+procedure TStationTradeScreen.OnEquipmentBuyClick(Sender: TObject);
+begin
+  if FSelectedEquipment >= 0 then
+  begin
+    if Universe.BuyEquipment(TEquipmentType(FSelectedEquipment)) then
+    begin
+      LayoutEquipmentTab;
+      FCashLabel.Caption := 'Cash: ' + FormatCash(Universe.GetCash) + ' CR';
+    end;
+  end;
+end;
+
+procedure TStationTradeScreen.OnContractSelect(Sender: TObject; Active: Integer);
+var
+  P: TPassengerContract;
+begin
+  FSelectedContract := -1;
+  if (Active >= 0) and (Active < Universe.GetPassengerCount) then
+  begin
+    FSelectedContract := Active;
+    P := Universe.GetPassenger(Active);
+    FContractsInfoLabel.Caption :=
+      P.Name + ' (' + P.Species + ')' + LineEnding +
+      'Destination: ' + Universe.GetPlanetName(P.DestPlanet) + LineEnding +
+      'Fee: ' + IntToStr(P.Fee) + ' CR  |  Advance: ' + IntToStr(P.Advance) + ' CR' + LineEnding +
+      'Risk: ' + IntToStr(P.Risk);
+    FContractsAcceptButton.Visible := True;
+  end;
+end;
+
+procedure TStationTradeScreen.OnContractAcceptClick(Sender: TObject);
+begin
+  // Contract already added when generated — just refresh
+  if FSelectedContract >= 0 then
+  begin
+    LayoutContractsTab;
+  end;
 end;
 
 procedure TStationTradeScreen.DrawBackground;

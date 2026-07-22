@@ -5,7 +5,7 @@ unit EliteUniverse;
 interface
 
 uses
-  Classes, SysUtils, Math;
+  Classes, SysUtils, Math, uequipment;
 
 const
 
@@ -79,6 +79,27 @@ type
     CargoCapacity: Integer;  // Вместимость грузового отсека (в тоннах)
     CurrentPlanet: Integer;  // Текущая планета (индекс 0-255)
     GalaxyNumber: Integer;   // Номер галактики (1-8)
+    ShipIndex: Integer;      // Индекс текущего корабля в ShipDefs
+    InstalledEquipment: array[0..MAX_EQUIPMENT - 1] of TEquipmentType;
+    EquipmentCount: Integer;
+    ForwardWeapon: TLaserType;
+    AftWeapon: TLaserType;
+    PortWeapon: TLaserType;
+    StarboardWeapon: TLaserType;
+    MissileCount: Integer;
+    HardenedMissiles: Integer;
+    PassengerBerths: Integer;
+    Passengers: array[0..3] of TPassengerContract;
+    PassengerCount: Integer;
+    KillCount: Integer;
+    Rating: TShipRating;
+    FuelScoops: Boolean;
+    FuelInjectors: Boolean;
+    ECM: Boolean;
+    EscapePod: Boolean;
+    DockingComputer: Boolean;
+    CloakingDevice: Boolean;
+    EnergyRechargeMultiplier: Single;
   end;
 
   { TEliteUniverse - Главный класс для генерации и управления вселенной Elite }
@@ -178,6 +199,40 @@ type
     // Список планет в радиусе
     procedure GetPlanetsInRange(Range: Integer; var Indices: array of Integer;
                                 var Count: Integer);   // Планеты в радиусе
+
+    // Оборудование
+    function BuyEquipment(EqID: TEquipmentType): Boolean;
+    function SellEquipment(EqID: TEquipmentType): Boolean;
+    function HasEquipment(EqID: TEquipmentType): Boolean;
+    function CanBuyEquipment(EqID: TEquipmentType): Boolean;
+    procedure InstallEquipment(EqID: TEquipmentType);
+    procedure RemoveEquipment(EqID: TEquipmentType);
+    function GetEquipmentCount: Integer;
+    function GetEquipment(Index: Integer): TEquipmentType;
+
+    // Корабль
+    function BuyShip(ShipIndex: Integer): Boolean;
+    function CanBuyShip(ShipIndex: Integer): Boolean;
+    function GetShipTradeInValue: Integer;
+    function GetPlayerShipDef: TShipDefinition;
+
+    // Пассажиры
+    function AddPassenger(const AName, ASpecies: string; ADestPlanet: Integer;
+      AFee, AAdvance, ARisk: Integer; ADeadline: Double): Boolean;
+    function RemovePassenger(Index: Integer): Boolean;
+    function GetPassengerCount: Integer;
+    function GetPassenger(Index: Integer): TPassengerContract;
+    procedure CheckPassengerContracts(CurrentTime: Double);
+    function GeneratePassengerContracts(StationTechLevel: Integer; CurrentTime: Double): Integer;
+
+    // Рейтинг
+    function AddKill: Integer;
+    function GetKillCount: Integer;
+    function GetRating: TShipRating;
+    function GetRatingName: string;
+
+    // Ракеты
+    function UseMissile: Boolean;
 
     // Свойства
     property Player: TTradePlayer read FPlayer;
@@ -892,6 +947,9 @@ var
 begin
   inherited Create;
 
+  InitEquipmentDefs;
+  InitShipDefs;
+
   // Копируем данные о товарах
   for i := 0 to LAST_TRADE do
     FCommodities[i] := TradeGoodsData[i];
@@ -901,6 +959,28 @@ begin
   FPlayer.Fuel := MAX_FUEL;       // Полный бак
   FPlayer.CargoCapacity := 20;    // 20 тонн груза
   FillChar(FPlayer.Cargo, SizeOf(FPlayer.Cargo), 0);
+
+  FPlayer.ShipIndex := 0;         // Cobra Mk3
+  FPlayer.EquipmentCount := 0;
+  FillChar(FPlayer.InstalledEquipment, SizeOf(FPlayer.InstalledEquipment), 0);
+  FPlayer.ForwardWeapon := ltPulse;
+  FPlayer.AftWeapon := ltNone;
+  FPlayer.PortWeapon := ltNone;
+  FPlayer.StarboardWeapon := ltNone;
+  FPlayer.MissileCount := 0;
+  FPlayer.HardenedMissiles := 0;
+  FPlayer.PassengerBerths := 0;
+  FPlayer.PassengerCount := 0;
+  FillChar(FPlayer.Passengers, SizeOf(FPlayer.Passengers), 0);
+  FPlayer.KillCount := 0;
+  FPlayer.Rating := ratHarmless;
+  FPlayer.FuelScoops := False;
+  FPlayer.FuelInjectors := False;
+  FPlayer.ECM := False;
+  FPlayer.EscapePod := False;
+  FPlayer.DockingComputer := False;
+  FPlayer.CloakingDevice := False;
+  FPlayer.EnergyRechargeMultiplier := 1.0;
 
   // Инициализация ГСЧ
   InitRand(12345);
@@ -1549,6 +1629,405 @@ begin
 
   if (Planet.Government in [4, 5]) and (Planet.Population > 200) then
     Result := ptForest;
+end;
+
+// ===== Equipment Methods =====
+
+function TEliteUniverse.BuyEquipment(EqID: TEquipmentType): Boolean;
+var
+  Price: Integer;
+begin
+  Result := False;
+  if EqID = eqNone then Exit;
+
+  Price := EquipmentDefs[EqID].Price;
+  if FPlayer.Cash < Price then Exit;
+
+  if not CanBuyEquipment(EqID) then Exit;
+
+  FPlayer.Cash -= Price;
+  InstallEquipment(EqID);
+  Result := True;
+end;
+
+function TEliteUniverse.SellEquipment(EqID: TEquipmentType): Boolean;
+var
+  Price: Integer;
+begin
+  Result := False;
+  if EqID = eqNone then Exit;
+  if not HasEquipment(EqID) then Exit;
+
+  Price := EquipmentDefs[EqID].Price div 2;
+  RemoveEquipment(EqID);
+  FPlayer.Cash += Price;
+  Result := True;
+end;
+
+function TEliteUniverse.HasEquipment(EqID: TEquipmentType): Boolean;
+begin
+  case EqID of
+    eqFuelScoops: Result := FPlayer.FuelScoops;
+    eqFuelInjectors: Result := FPlayer.FuelInjectors;
+    eqECM: Result := FPlayer.ECM;
+    eqEscapePod: Result := FPlayer.EscapePod;
+    eqDockingComputer: Result := FPlayer.DockingComputer;
+    eqCloakingDevice: Result := FPlayer.CloakingDevice;
+  else
+    Result := False;
+  end;
+end;
+
+function TEliteUniverse.CanBuyEquipment(EqID: TEquipmentType): Boolean;
+var
+  Planet: TPlanet;
+begin
+  Result := False;
+  if EqID = eqNone then Exit;
+  if FPlayer.Cash < EquipmentDefs[EqID].Price then Exit;
+
+  Planet := GetCurrentPlanet;
+  if EquipmentDefs[EqID].TechLevel > Planet.TechLevel then Exit;
+
+  case EqID of
+    eqShieldBooster, eqShieldEnhancer:
+      Result := not HasEquipment(eqShieldBooster) and not HasEquipment(eqShieldEnhancer);
+    eqEnergyUnit:
+      Result := not HasEquipment(eqEnergyUnit) and not HasEquipment(eqNavalEnergyUnit);
+    eqNavalEnergyUnit:
+      Result := not HasEquipment(eqNavalEnergyUnit);
+    eqMissile:
+      Result := FPlayer.MissileCount < MAX_MISSILES;
+    eqHardenedMissile:
+      Result := FPlayer.MissileCount < MAX_MISSILES;
+    eqPassengerBerth:
+      Result := FPlayer.PassengerBerths < 4;
+  else
+    Result := not HasEquipment(EqID);
+  end;
+end;
+
+procedure TEliteUniverse.InstallEquipment(EqID: TEquipmentType);
+begin
+  case EqID of
+    eqFuelScoops: FPlayer.FuelScoops := True;
+    eqFuelInjectors: FPlayer.FuelInjectors := True;
+    eqECM: FPlayer.ECM := True;
+    eqEscapePod: FPlayer.EscapePod := True;
+    eqDockingComputer: FPlayer.DockingComputer := True;
+    eqCloakingDevice: FPlayer.CloakingDevice := True;
+    eqEnergyUnit: FPlayer.EnergyRechargeMultiplier := 1.8;
+    eqNavalEnergyUnit: FPlayer.EnergyRechargeMultiplier := 2.6;
+    eqShieldBooster: ; // Applied in ship stats calculation
+    eqShieldEnhancer: ;
+    eqMissile: Inc(FPlayer.MissileCount);
+    eqHardenedMissile: begin Inc(FPlayer.MissileCount); Inc(FPlayer.HardenedMissiles); end;
+    eqPassengerBerth: Inc(FPlayer.PassengerBerths);
+    eqCargoBay: FPlayer.CargoCapacity += 35;
+  end;
+
+  if (EqID in [eqLaserPulse, eqLaserBeam, eqLaserMining, eqLaserMilitary]) then
+  begin
+    if FPlayer.ForwardWeapon = ltNone then
+      case EqID of
+        eqLaserPulse: FPlayer.ForwardWeapon := ltPulse;
+        eqLaserBeam: FPlayer.ForwardWeapon := ltBeam;
+        eqLaserMining: FPlayer.ForwardWeapon := ltMining;
+        eqLaserMilitary: FPlayer.ForwardWeapon := ltMilitary;
+      end
+    else if FPlayer.AftWeapon = ltNone then
+      case EqID of
+        eqLaserPulse: FPlayer.AftWeapon := ltPulse;
+        eqLaserBeam: FPlayer.AftWeapon := ltBeam;
+        eqLaserMining: FPlayer.AftWeapon := ltMining;
+        eqLaserMilitary: FPlayer.AftWeapon := ltMilitary;
+      end
+    else if FPlayer.PortWeapon = ltNone then
+      case EqID of
+        eqLaserPulse: FPlayer.PortWeapon := ltPulse;
+        eqLaserBeam: FPlayer.PortWeapon := ltBeam;
+        eqLaserMining: FPlayer.PortWeapon := ltMining;
+        eqLaserMilitary: FPlayer.PortWeapon := ltMilitary;
+      end
+    else if FPlayer.StarboardWeapon = ltNone then
+      case EqID of
+        eqLaserPulse: FPlayer.StarboardWeapon := ltPulse;
+        eqLaserBeam: FPlayer.StarboardWeapon := ltBeam;
+        eqLaserMining: FPlayer.StarboardWeapon := ltMining;
+        eqLaserMilitary: FPlayer.StarboardWeapon := ltMilitary;
+      end;
+  end;
+end;
+
+procedure TEliteUniverse.RemoveEquipment(EqID: TEquipmentType);
+begin
+  case EqID of
+    eqFuelScoops: FPlayer.FuelScoops := False;
+    eqFuelInjectors: FPlayer.FuelInjectors := False;
+    eqECM: FPlayer.ECM := False;
+    eqEscapePod: FPlayer.EscapePod := False;
+    eqDockingComputer: FPlayer.DockingComputer := False;
+    eqCloakingDevice: FPlayer.CloakingDevice := False;
+    eqEnergyUnit, eqNavalEnergyUnit: FPlayer.EnergyRechargeMultiplier := 1.0;
+    eqMissile: if FPlayer.MissileCount > 0 then Dec(FPlayer.MissileCount);
+    eqHardenedMissile: begin
+      if FPlayer.HardenedMissiles > 0 then Dec(FPlayer.HardenedMissiles);
+      if FPlayer.MissileCount > 0 then Dec(FPlayer.MissileCount);
+    end;
+    eqPassengerBerth: if FPlayer.PassengerBerths > 0 then Dec(FPlayer.PassengerBerths);
+    eqCargoBay: begin
+      FPlayer.CargoCapacity -= 35;
+      if FPlayer.CargoCapacity < 20 then FPlayer.CargoCapacity := 20;
+    end;
+  end;
+
+  if EqID in [eqLaserPulse, eqLaserBeam, eqLaserMining, eqLaserMilitary] then
+  begin
+    if FPlayer.StarboardWeapon <> ltNone then FPlayer.StarboardWeapon := ltNone
+    else if FPlayer.PortWeapon <> ltNone then FPlayer.PortWeapon := ltNone
+    else if FPlayer.AftWeapon <> ltNone then FPlayer.AftWeapon := ltNone
+    else if FPlayer.ForwardWeapon <> ltNone then FPlayer.ForwardWeapon := ltNone;
+  end;
+end;
+
+function TEliteUniverse.GetEquipmentCount: Integer;
+begin
+  Result := FPlayer.EquipmentCount;
+end;
+
+function TEliteUniverse.GetEquipment(Index: Integer): TEquipmentType;
+begin
+  if (Index >= 0) and (Index < FPlayer.EquipmentCount) then
+    Result := FPlayer.InstalledEquipment[Index]
+  else
+    Result := eqNone;
+end;
+
+// ===== Ship Methods =====
+
+function TEliteUniverse.BuyShip(ShipIndex: Integer): Boolean;
+var
+  ShipPrice, TradeIn: Integer;
+begin
+  Result := False;
+  if (ShipIndex < 0) or (ShipIndex >= ShipDefCount) then Exit;
+  if ShipIndex = FPlayer.ShipIndex then Exit;
+
+  ShipPrice := ShipDefs[ShipIndex].BasePrice;
+  TradeIn := GetShipTradeInValue;
+
+  if FPlayer.Cash + TradeIn < ShipPrice then Exit;
+
+  FPlayer.Cash := FPlayer.Cash + TradeIn - ShipPrice;
+  FPlayer.ShipIndex := ShipIndex;
+  FPlayer.CargoCapacity := ShipDefs[ShipIndex].CargoCapacity;
+  FPlayer.PassengerBerths := 0;
+  FPlayer.PassengerCount := 0;
+
+  Result := True;
+end;
+
+function TEliteUniverse.CanBuyShip(ShipIndex: Integer): Boolean;
+var
+  ShipPrice, TradeIn: Integer;
+begin
+  Result := False;
+  if (ShipIndex < 0) or (ShipIndex >= ShipDefCount) then Exit;
+  if ShipIndex = FPlayer.ShipIndex then Exit;
+
+  ShipPrice := ShipDefs[ShipIndex].BasePrice;
+  TradeIn := GetShipTradeInValue;
+  Result := FPlayer.Cash + TradeIn >= ShipPrice;
+end;
+
+function TEliteUniverse.GetShipTradeInValue: Integer;
+var
+  ShipDef: TShipDefinition;
+  Condition: Single;
+begin
+  ShipDef := ShipDefs[FPlayer.ShipIndex];
+  Condition := 0.75;
+  Result := Round(ShipDef.BasePrice * Condition);
+end;
+
+function TEliteUniverse.GetPlayerShipDef: TShipDefinition;
+begin
+  Result := ShipDefs[FPlayer.ShipIndex];
+end;
+
+// ===== Passenger Methods =====
+
+function TEliteUniverse.AddPassenger(const AName, ASpecies: string;
+  ADestPlanet: Integer; AFee, AAdvance, ARisk: Integer;
+  ADeadline: Double): Boolean;
+var
+  P: TPassengerContract;
+begin
+  Result := False;
+  if FPlayer.PassengerCount >= FPlayer.PassengerBerths then Exit;
+  if FPlayer.PassengerCount >= 4 then Exit;
+
+  P.Name := AName;
+  P.Species := ASpecies;
+  P.StartPlanet := FPlayer.CurrentPlanet;
+  P.DestPlanet := ADestPlanet;
+  P.Fee := AFee;
+  P.Advance := AAdvance;
+  P.Risk := ARisk;
+  P.Deadline := ADeadline;
+  P.Active := True;
+
+  FPlayer.Passengers[FPlayer.PassengerCount] := P;
+  Inc(FPlayer.PassengerCount);
+  FPlayer.Cash += AAdvance;
+
+  Result := True;
+end;
+
+function TEliteUniverse.RemovePassenger(Index: Integer): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if (Index < 0) or (Index >= FPlayer.PassengerCount) then Exit;
+
+  for I := Index to FPlayer.PassengerCount - 2 do
+    FPlayer.Passengers[I] := FPlayer.Passengers[I + 1];
+  Dec(FPlayer.PassengerCount);
+  Result := True;
+end;
+
+function TEliteUniverse.GetPassengerCount: Integer;
+begin
+  Result := FPlayer.PassengerCount;
+end;
+
+function TEliteUniverse.GetPassenger(Index: Integer): TPassengerContract;
+begin
+  if (Index >= 0) and (Index < FPlayer.PassengerCount) then
+    Result := FPlayer.Passengers[Index]
+  else
+    FillChar(Result, SizeOf(Result), 0);
+end;
+
+procedure TEliteUniverse.CheckPassengerContracts(CurrentTime: Double);
+var
+  I: Integer;
+  P: TPassengerContract;
+  Fee: Integer;
+begin
+  for I := FPlayer.PassengerCount - 1 downto 0 do
+  begin
+    P := FPlayer.Passengers[I];
+    if not P.Active then
+    begin
+      RemovePassenger(I);
+      Continue;
+    end;
+
+    if FPlayer.CurrentPlanet = P.DestPlanet then
+    begin
+      if CurrentTime <= P.Deadline then
+      begin
+        Fee := P.Fee;
+        if CurrentTime <= P.Deadline - 3600 then
+          Fee := Round(Fee * 1.1);
+        FPlayer.Cash += Fee;
+        AddKill;
+      end
+      else
+      begin
+        Fee := P.Fee div 2;
+        FPlayer.Cash += Fee;
+      end;
+      RemovePassenger(I);
+    end
+    else if CurrentTime > P.Deadline then
+    begin
+      RemovePassenger(I);
+    end;
+  end;
+end;
+
+function TEliteUniverse.GeneratePassengerContracts(StationTechLevel: Integer; CurrentTime: Double): Integer;
+var
+  Count, I, Dest, Risk, Fee, Advance: Integer;
+  RouteLen: Integer;
+  DaysUntilDeparture: Integer;
+  Deadline: Double;
+  PName: string;
+  NumNames: Integer;
+  Names: array[0..15] of string;
+begin
+  NumNames := 16;
+  Names[0] := 'Jameson'; Names[1] := 'Ross'; Names[2] := 'Fenric';
+  Names[3] := 'Krant'; Names[4] := 'Baron'; Names[5] := 'Stimpson';
+  Names[6] := 'Urquhart'; Names[7] := 'Dallin'; Names[8] := 'Morgan';
+  Names[9] := 'Cheng'; Names[10] := 'Nexus'; Names[11] := 'Drake';
+  Names[12] := 'Volkov'; Names[13] := 'Santos'; Names[14] := 'Yamamoto';
+  Names[15] := 'OReilly';
+
+  Count := 2 + (StationTechLevel div 3);
+  if Count > 6 then Count := 6;
+  Result := 0;
+
+  for I := 0 to Count - 1 do
+  begin
+    repeat
+      Dest := Random(GALAXY_SIZE);
+    until (Dest <> FPlayer.CurrentPlanet);
+
+    RouteLen := DistanceBetween(FPlayer.CurrentPlanet, Dest);
+    if RouteLen <= 0 then Continue;
+    if RouteLen > 800 then Continue;
+
+    Risk := Random(3);
+    DaysUntilDeparture := 1 + Random(8);
+    Deadline := CurrentTime + DaysUntilDeparture * 86400 + RouteLen * 36;
+
+    Fee := (RouteLen div 10) * 10 + Risk * 200 + Random(200);
+    if Fee < 100 then Fee := 100;
+    Advance := Fee div 5;
+
+    PName := Names[Random(NumNames)];
+
+    if AddPassenger(PName, 'Human', Dest, Fee, Advance, Risk, Deadline) then
+      Inc(Result);
+  end;
+end;
+
+// ===== Rating Methods =====
+
+function TEliteUniverse.AddKill: Integer;
+begin
+  Inc(FPlayer.KillCount);
+  FPlayer.Rating := RatingFromKills(FPlayer.KillCount);
+  Result := FPlayer.KillCount;
+end;
+
+function TEliteUniverse.GetKillCount: Integer;
+begin
+  Result := FPlayer.KillCount;
+end;
+
+function TEliteUniverse.GetRating: TShipRating;
+begin
+  Result := FPlayer.Rating;
+end;
+
+function TEliteUniverse.GetRatingName: string;
+begin
+  Result := uequipment.GetRatingName(FPlayer.Rating);
+end;
+
+function TEliteUniverse.UseMissile: Boolean;
+begin
+  Result := False;
+  if FPlayer.MissileCount > 0 then
+  begin
+    Dec(FPlayer.MissileCount);
+    Result := True;
+  end;
 end;
 
 end.

@@ -22,6 +22,12 @@ function CreateEnhancedColliderFromModel(model: TModel): TEnhancedCollider;
 function CreateEnhancedColliderFromR3DModel(const model: TR3D_Model): TEnhancedCollider;
 procedure FreeEnhancedCollider(var collider: TEnhancedCollider);
 
+function EnhancedCollisionCheck(capsule: TR3D_Capsule; var movement: TVector3;
+  const collider: TEnhancedCollider; const transform: TMatrix): TVector3;
+
+function EnhancedGroundedCheck(capsule: TR3D_Capsule; const collider: TEnhancedCollider;
+  const transform: TMatrix): Boolean;
+
 implementation
 
 function CreateEnhancedColliderFromModel(model: TModel): TEnhancedCollider;
@@ -277,6 +283,73 @@ begin
     FreeMem(collider.meshData.indices);
   collider.meshData := Default(TR3D_MeshData);
   collider.isValid := False;
+end;
+
+function EnhancedCollisionCheck(capsule: TR3D_Capsule; var movement: TVector3;
+  const collider: TEnhancedCollider; const transform: TMatrix): TVector3;
+var
+  capsuleCenter, transformedCenter: TVector3;
+  distanceToCenter, combinedRadius: Single;
+  collisionNormal: TVector3;
+  slideMovement: TVector3;
+begin
+  Result := movement;
+
+  if not collider.isValid then Exit;
+
+  capsuleCenter.x := (capsule.start.x + capsule.end_.x) * 0.5;
+  capsuleCenter.y := (capsule.start.y + capsule.end_.y) * 0.5;
+  capsuleCenter.z := (capsule.start.z + capsule.end_.z) * 0.5;
+
+  transformedCenter := Vector3Transform(collider.center, transform);
+
+  distanceToCenter := Vector3Distance(capsuleCenter, transformedCenter);
+  combinedRadius := collider.radius + capsule.radius + 0.3;
+
+  if distanceToCenter > combinedRadius then Exit;
+
+  collisionNormal := Vector3Create(0, 0, 0);
+  slideMovement := R3D_SlideCapsuleMesh(capsule, movement, collider.meshData, transform, @collisionNormal);
+
+  if (Vector3Length(collisionNormal) > 0.5) and (Vector3Length(movement) < 0.5) then
+  begin
+    slideMovement := Vector3Add(slideMovement,
+      Vector3Scale(Vector3Normalize(collisionNormal), 0.05));
+  end;
+
+  Result := slideMovement;
+end;
+
+function EnhancedGroundedCheck(capsule: TR3D_Capsule; const collider: TEnhancedCollider;
+  const transform: TMatrix): Boolean;
+var
+  ray: TRay;
+  hitInfo: TRayCollision;
+  capsuleCenter, transformedCenter: TVector3;
+  distanceToCenter, combinedRadius: Single;
+begin
+  Result := False;
+
+  if not collider.isValid then Exit;
+
+  capsuleCenter.x := (capsule.start.x + capsule.end_.x) * 0.5;
+  capsuleCenter.y := (capsule.start.y + capsule.end_.y) * 0.5;
+  capsuleCenter.z := (capsule.start.z + capsule.end_.z) * 0.5;
+
+  transformedCenter := Vector3Transform(collider.center, transform);
+
+  distanceToCenter := Vector3Distance(capsuleCenter, transformedCenter);
+  combinedRadius := collider.radius + capsule.radius + 2.0;
+
+  if distanceToCenter > combinedRadius then Exit;
+
+  ray.position := capsuleCenter;
+  ray.position.y := ray.position.y - capsule.radius - 0.1;
+  ray.direction := Vector3Create(0, -1, 0);
+
+  hitInfo := R3D_RaycastMesh(ray, collider.meshData, transform);
+
+  Result := hitInfo.hit and (hitInfo.distance <= 1.0);
 end;
 
 end.

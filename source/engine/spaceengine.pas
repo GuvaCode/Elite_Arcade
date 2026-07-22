@@ -152,8 +152,10 @@ type
 
   { TSpaceActor }
    // Базовый класс для всех объектов в космосе
-   TSpaceActor = class
-   private
+    TSpaceActor = class
+    protected
+      FModelTransform: TMatrix;
+    private
      FAABB: TBoundingBox;
      FCapsuleHeight: Single;
      FCapsuleRadius: Single;
@@ -172,13 +174,10 @@ type
      FLastCollisionTime: Single;  // Время последнего столкновения
      FParentActor: TSpaceActor;   // Родитель (лазер не коллизится с родителем)
      FEngine: TSpaceEngine;       // Ссылка на движок
-     FMaxSpeed: Single;           // Максимальная скорость
-     FModel: TR3D_Model;
+      FMaxSpeed: Single;           // Максимальная скорость
+      FModel: TR3D_Model;
 
-     //FModelPath: string;  // Храним путь к модели
-     FModelTransform: TMatrix;    // Матрица трансформации модели
-
-     FProjection: TVector4;       // Проекционные параметры
+      FProjection: TVector4;       // Проекционные параметры
      FActorType: TActorType;      // Тип корабля/объекта
      // Плавные значения ввода управления
 
@@ -747,10 +746,15 @@ end;
 
 // Очистка уничтоженных акторов
 procedure TSpaceEngine.ClearDeadActor;
+var
+  Actor: TSpaceActor;
 begin
-  while FDeadActorList.Count -1 >= 0 do
+  while FDeadActorList.Count > 0 do
   begin
-    TSpaceActor(FDeadActorList.Items[FDeadActorList.Count - 1]).Free;
+    Actor := TSpaceActor(FDeadActorList.Items[FDeadActorList.Count - 1]);
+    FActorList.Remove(Actor);
+    FDeadActorList.Delete(FDeadActorList.Count - 1);
+    Actor.Free;
   end;
 end;
 
@@ -1140,9 +1144,10 @@ var
   penetration: TR3D_Penetration;
   sweepResult: TR3D_SweepCollision;
   correction, movement, originalMovement, correctedMovement: TVector3;
-  collisionNormal, relativeVelocity: TVector3;
+  collisionNormal, relativeVelocity, slideMovement: TVector3;
   selfOldCapsule, otherOldCapsule: TR3D_Capsule;
   impactForce: Single;
+  normalDot: Single;
   deltaTime: Single;
 const
   Elasticity = 0.01;
@@ -1180,23 +1185,22 @@ begin
       otherOldCapsule.start := Vector3Subtract(otherOldCapsule.start, movement);
       otherOldCapsule.end_ := Vector3Subtract(otherOldCapsule.end_, movement);
 
-      sweepResult := R3D_SweepCapsuleMesh(
+      slideMovement := EnhancedCollisionCheck(
         otherOldCapsule, movement,
-        Self.FEnhancedCollider.meshData, Self.FModelTransform
+        Self.FEnhancedCollider, Self.FModelTransform
       );
 
-      if sweepResult.hit then
+      if Vector3Distance(slideMovement, movement) > 0.001 then
       begin
         Other.FPosition := Vector3Subtract(Other.FPosition, movement);
-        Other.FPosition := Vector3Add(Other.FPosition,
-          Vector3Scale(movement, Max(sweepResult.time - 0.01, 0.0)));
+        Other.FPosition := Vector3Add(Other.FPosition, slideMovement);
 
-        // Скольжение по поверхности + лёгкий отскок
-        collisionNormal := Vector3Zero();
-        Other.FVelocity := R3D_SlideVelocity(
-          Other.FVelocity, sweepResult, @collisionNormal);
-        Other.FVelocity := Vector3Add(Other.FVelocity,
-          Vector3Scale(collisionNormal, Vector3Length(Other.FVelocity) * 0.2));
+        if Vector3Length(movement) > 0.001 then
+          Other.FVelocity := Vector3Scale(slideMovement,
+            Vector3Length(Other.FVelocity) / Vector3Length(movement) * 0.15)
+        else
+          Other.FVelocity := Vector3Zero();
+
         Other.UpdateCollider;
 
         Self.OnCollision(Other);
@@ -1217,22 +1221,22 @@ begin
       selfOldCapsule.start := Vector3Subtract(selfOldCapsule.start, movement);
       selfOldCapsule.end_ := Vector3Subtract(selfOldCapsule.end_, movement);
 
-      sweepResult := R3D_SweepCapsuleMesh(
+      slideMovement := EnhancedCollisionCheck(
         selfOldCapsule, movement,
-        Other.FEnhancedCollider.meshData, Other.FModelTransform
+        Other.FEnhancedCollider, Other.FModelTransform
       );
 
-      if sweepResult.hit then
+      if Vector3Distance(slideMovement, movement) > 0.001 then
       begin
         Self.FPosition := Vector3Subtract(Self.FPosition, movement);
-        Self.FPosition := Vector3Add(Self.FPosition,
-          Vector3Scale(movement, Max(sweepResult.time - 0.01, 0.0)));
+        Self.FPosition := Vector3Add(Self.FPosition, slideMovement);
 
-        collisionNormal := Vector3Zero();
-        Self.FVelocity := R3D_SlideVelocity(
-          Self.FVelocity, sweepResult, @collisionNormal);
-        Self.FVelocity := Vector3Add(Self.FVelocity,
-          Vector3Scale(collisionNormal, Vector3Length(Self.FVelocity) * 0.2));
+        if Vector3Length(movement) > 0.001 then
+          Self.FVelocity := Vector3Scale(slideMovement,
+            Vector3Length(Self.FVelocity) / Vector3Length(movement) * 0.15)
+        else
+          Self.FVelocity := Vector3Zero();
+
         Self.UpdateCollider;
 
         Self.OnCollision(Other);
@@ -1416,7 +1420,14 @@ begin
         Other.FPosition := Vector3Add(Other.FPosition, Vector3Scale(movement, sweepResult.time));
 
         if Vector3Length(sweepResult.normal) > 0.001 then
-          Other.FVelocity := R3D_ReflectVelocity(Other.FVelocity, sweepResult.normal, 0.3)
+        begin
+          normalDot := Vector3DotProduct(Other.FVelocity, sweepResult.normal);
+          Other.FVelocity := Vector3Add(
+            Other.FVelocity,
+            Vector3Scale(sweepResult.normal, -normalDot * 1.1)
+          );
+          Other.FVelocity := Vector3Scale(Other.FVelocity, 0.15);
+        end
         else
           Other.FVelocity := Vector3Scale(Other.FVelocity, 0.1);
         Other.UpdateCollider;
@@ -1445,7 +1456,14 @@ begin
         Self.FPosition := Vector3Add(Self.FPosition, Vector3Scale(movement, sweepResult.time));
 
         if Vector3Length(sweepResult.normal) > 0.001 then
-          Self.FVelocity := R3D_ReflectVelocity(Self.FVelocity, sweepResult.normal, 0.3)
+        begin
+          normalDot := Vector3DotProduct(Self.FVelocity, sweepResult.normal);
+          Self.FVelocity := Vector3Add(
+            Self.FVelocity,
+            Vector3Scale(sweepResult.normal, -normalDot * 1.1)
+          );
+          Self.FVelocity := Vector3Scale(Self.FVelocity, 0.15);
+        end
         else
           Self.FVelocity := Vector3Scale(Self.FVelocity, 0.1);
         Self.UpdateCollider;

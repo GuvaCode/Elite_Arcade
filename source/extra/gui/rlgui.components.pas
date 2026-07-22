@@ -649,10 +649,45 @@ end;
 
 procedure TSpinner.Paint;
 var
-  R: TRectangle;
+  R, ValueBoxR: TRectangle;
+  OldValue: Integer;
+  MousePos: TVector2;
+  ButtonW, Spacing: Integer;
 begin
   R := RectangleCreate(Left, Top, Width, Height);
+  OldValue := FValue;
+
+  ButtonW := GuiGetStyle(VALUEBOX, SPINNER_BUTTON_WIDTH);
+  Spacing := GuiGetStyle(VALUEBOX, SPINNER_BUTTON_SPACING);
+
+  ValueBoxR := RectangleCreate(
+    Left + ButtonW + Spacing,
+    Top,
+    Width - 2 * (ButtonW + Spacing),
+    Height
+  );
+
+  MousePos := GetMousePosition;
+
+  if FEditMode then
+  begin
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) and
+        not CheckCollisionPointRec(MousePos, ValueBoxR)) or
+       IsKeyPressed(KEY_ENTER) or IsKeyPressed(KEY_ESCAPE) then
+      FEditMode := False;
+  end
+  else
+  begin
+    if IsMouseButtonPressed(MOUSE_BUTTON_LEFT) and
+       CheckCollisionPointRec(MousePos, ValueBoxR) then
+      FEditMode := True;
+  end;
+
   GuiSpinner(R, PAnsiChar(Caption), @FValue, FMinValue, FMaxValue, FEditMode);
+  if FValue <> OldValue then
+  begin
+    if Assigned(FOnChange) then FOnChange(Self, FValue);
+  end;
 end;
 
 { TValueBox }
@@ -671,9 +706,15 @@ end;
 procedure TValueBox.Paint;
 var
   R: TRectangle;
+  OldValue: Integer;
 begin
   R := RectangleCreate(Left, Top, Width, Height);
+  OldValue := FValue;
   GuiValueBox(R, PAnsiChar(Caption), @FValue, FMinValue, FMaxValue, FEditMode);
+  if FValue <> OldValue then
+  begin
+    if Assigned(FOnChange) then FOnChange(Self, FValue);
+  end;
 end;
 
 { TTextBox }

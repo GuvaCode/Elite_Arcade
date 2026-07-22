@@ -612,6 +612,8 @@ var
   ThreatCount, PoliceCount: Integer;
   NearObject: Boolean;
   ii: Integer;
+  NearestEnemy: TSpaceActor;
+  NearestDist, dd: Single;
 begin
   if not FInitDone then Exit;
 
@@ -657,6 +659,47 @@ begin
 
   if IsKeyReleased(KEY_SIX) or IsKeyReleased(KEY_TAB) then
     FLocalChart.Toggle;
+
+  // === MISSILE CONTROLS ===
+  if Assigned(PlayerShip) then
+  begin
+    // T - lock target / arm missile
+    if IsKeyReleased(KEY_T) then
+    begin
+      // Find nearest enemy in front of player
+      NearestEnemy := nil;
+      NearestDist := 999999.0;
+      for ii := 0 to Engine.Count - 1 do
+      begin
+        if (Engine.Items[ii] <> nil) and (Engine.Items[ii] <> PlayerShip) and
+           not Engine.Items[ii].IsDead and (Engine.Items[ii] is TSpaceShip) then
+        begin
+          dd := Vector3Distance(PlayerShip.Position, Engine.Items[ii].Position);
+          if (dd < NearestDist) and (dd < 100.0) then
+          begin
+            NearestDist := dd;
+            NearestEnemy := Engine.Items[ii];
+          end;
+        end;
+      end;
+      if NearestEnemy <> nil then
+        PlayerShip.LockTarget(NearestEnemy)
+      else
+        PlayerShip.ClearTarget;
+    end;
+
+    // U - untarget missile
+    if IsKeyReleased(KEY_U) then
+      PlayerShip.DisarmMissile;
+
+    // M - cycle missiles
+    if IsKeyReleased(KEY_M) then
+      PlayerShip.SelectNextMissile;
+
+    // F - fire missile
+    if IsKeyReleased(KEY_F) then
+      PlayerShip.FireMissile;
+  end;
 
   if FLocalChart.Visible then
     FLocalChart.Update(MoveCount);
