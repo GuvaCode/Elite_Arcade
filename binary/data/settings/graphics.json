@@ -1,4 +1,10 @@
 {
+	"display": {
+		"width": 1920,
+		"height": 1080,
+		"fullscreen": true,
+		"vsync": true
+	},
 	"antiAliasing": {
 		"mode": 2,
 		"preset": 1
@@ -47,8 +53,5 @@
 		"skyEnergy": 1,
 		"ambientEnergy": 1,
 		"skyBlur": 0
-	},
-	"audio": {
-		"musicVolume": 0.5
 	}
 }

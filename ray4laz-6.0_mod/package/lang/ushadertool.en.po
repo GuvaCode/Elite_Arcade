@@ -1,0 +1,71 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8"
+
+#: ushadertool.rsaboutconvert
+msgid "Automatically converted from ShaderToy for use with raylib."
+msgstr "Automatically converted from ShaderToy for use with raylib."
+
+#: ushadertool.rscallorig
+msgid "Calling the original function from ShaderToy"
+msgstr "Calling the original function from ShaderToy"
+
+#: ushadertool.rscalloriginnormal
+msgid "Call the original function from ShaderToy with normalized coordinates"
+msgstr "Call the original function from ShaderToy with normalized coordinates"
+
+#: ushadertool.rscompilefs
+msgid "Compile fragment shader"
+msgstr "Compile fragment shader"
+
+#: ushadertool.rscompilevs
+msgid "Compile vertex shader"
+msgstr "Compile vertex shader"
+
+#: ushadertool.rsconvert
+msgid "Convert shader"
+msgstr "Convert shader"
+
+#: ushadertool.rscopy
+msgid "Copy"
+msgstr "Copy"
+
+#: ushadertool.rscut
+msgid "Cut"
+msgstr "Cut"
+
+#: ushadertool.rsinputvar
+msgid "Input variables from raylib"
+msgstr "Input variables from raylib"
+
+#: ushadertool.rsinsertasunit
+msgid "Insert as code"
+msgstr "Insert as code"
+
+#: ushadertool.rsmainfunction
+msgid "The main function that raylib calls"
+msgstr "The main function that raylib calls"
+
+#: ushadertool.rsnewshader
+msgid "New shader"
+msgstr "New shader"
+
+#: ushadertool.rsopenshader
+msgid "Open shader"
+msgstr "Open shader"
+
+#: ushadertool.rspaste
+msgid "Paste"
+msgstr "Paste"
+
+#: ushadertool.rssaveas
+msgid "Save as.."
+msgstr "Save as.."
+
+#: ushadertool.rsselall
+msgid "Select all"
+msgstr "Select all"
+
+#: ushadertool.rsuniformvar
+msgid "Uniform variables ShaderToy"
+msgstr "Uniform variables ShaderToy"
+

@@ -67,7 +67,9 @@ type
     CapsuleHeight: Single;
     CapsuleRadius: Single;
     EngineIndex: Integer;
+    InitialMissiles: Integer;
     Description: string[100];
+    Hyperspace: Boolean;
   end;
 
   TPassengerContract = record
@@ -99,6 +101,7 @@ function GetEquipmentPrice(ID: TEquipmentType): Integer;
 function GetEquipmentTechLevel(ID: TEquipmentType): Integer;
 function GetShipDef(ShipIndex: Integer): TShipDefinition;
 function FindShipDefByName(const Name: string): Integer;
+function ShipClassToDefIndex(AShipClass: Integer): Integer;
 function GetRatingName(Rating: TShipRating): string;
 function RatingFromKills(Kills: Integer): TShipRating;
 
@@ -161,7 +164,7 @@ begin
   ShipDefs[I].ShieldRechargeRate := 4.0;
   ShipDefs[I].EnergyRechargeRate := 2.0;
   ShipDefs[I].CargoCapacity := 20;
-  ShipDefs[I].MissilePylons := 4;
+  ShipDefs[I].MissilePylons := 3;
   ShipDefs[I].BaseLaser := ltPulse;
   ShipDefs[I].FrontWeaponSlot := True;
   ShipDefs[I].RearWeaponSlot := True;
@@ -169,7 +172,9 @@ begin
   ShipDefs[I].CapsuleHeight := 0.3;
   ShipDefs[I].CapsuleRadius := 0.3;
   ShipDefs[I].EngineIndex := 2;
+  ShipDefs[I].InitialMissiles := 3;
   ShipDefs[I].Description := 'Reliable multi-role fighter. Popular with traders and pirates alike.';
+  ShipDefs[I].Hyperspace := True;
 
   Inc(I);
   ShipDefs[I].ID := I;
@@ -191,7 +196,9 @@ begin
   ShipDefs[I].CapsuleHeight := 0.3;
   ShipDefs[I].CapsuleRadius := 0.2;
   ShipDefs[I].EngineIndex := 2;
+  ShipDefs[I].InitialMissiles := 1;
   ShipDefs[I].Description := 'Fast and agile. Favourite of the bounty hunters.';
+  ShipDefs[I].Hyperspace := True;
 
   Inc(I);
   ShipDefs[I].ID := I;
@@ -213,7 +220,9 @@ begin
   ShipDefs[I].CapsuleHeight := 0.6;
   ShipDefs[I].CapsuleRadius := 0.2;
   ShipDefs[I].EngineIndex := 0;
+  ShipDefs[I].InitialMissiles := 2;
   ShipDefs[I].Description := 'Luxury vessel with heavy firepower. Designed for combat.';
+  ShipDefs[I].Hyperspace := True;
 
   Inc(I);
   ShipDefs[I].ID := I;
@@ -235,7 +244,9 @@ begin
   ShipDefs[I].CapsuleHeight := 1.6;
   ShipDefs[I].CapsuleRadius := 0.6;
   ShipDefs[I].EngineIndex := 0;
+  ShipDefs[I].InitialMissiles := 0;
   ShipDefs[I].Description := 'Light interceptor favoured by pirates.';
+  ShipDefs[I].Hyperspace := False;
 
   Inc(I);
   ShipDefs[I].ID := I;
@@ -257,7 +268,9 @@ begin
   ShipDefs[I].CapsuleHeight := 0.8;
   ShipDefs[I].CapsuleRadius := 0.3;
   ShipDefs[I].EngineIndex := 1;
+  ShipDefs[I].InitialMissiles := 1;
   ShipDefs[I].Description := 'Massive trader. Bulk carrier with room for everything.';
+  ShipDefs[I].Hyperspace := True;
 
   Inc(I);
   ShipDefs[I].ID := I;
@@ -276,32 +289,36 @@ begin
   ShipDefs[I].FrontWeaponSlot := True;
   ShipDefs[I].RearWeaponSlot := False;
   ShipDefs[I].SideWeaponSlots := False;
-  ShipDefs[I].CapsuleHeight := 0.5;
+  ShipDefs[I].CapsuleHeight := 0.2;
   ShipDefs[I].CapsuleRadius := 0.2;
-  ShipDefs[I].EngineIndex := 0;
+  ShipDefs[I].EngineIndex := 1;
+  ShipDefs[I].InitialMissiles := 0;
   ShipDefs[I].Description := 'Galactic cooperative police interceptor.';
+  ShipDefs[I].Hyperspace := False;
 
   Inc(I);
   ShipDefs[I].ID := I;
   ShipDefs[I].Name := 'Adder';
-  ShipDefs[I].ModelPath := 'data/models/ships/asp_mk2.glb';
+  ShipDefs[I].ModelPath := 'data/models/ships/adder.glb';
   ShipDefs[I].BasePrice := 0;
   ShipDefs[I].TechLevel := 3;
-  ShipDefs[I].MaxShield := 80;
-  ShipDefs[I].MaxHull := 100;
-  ShipDefs[I].MaxSpeed := 28;
-  ShipDefs[I].ShieldRechargeRate := 2.0;
+  ShipDefs[I].MaxShield := 120;
+  ShipDefs[I].MaxHull := 120;
+  ShipDefs[I].MaxSpeed := 24;
+  ShipDefs[I].ShieldRechargeRate := 4.0;
   ShipDefs[I].EnergyRechargeRate := 1.5;
   ShipDefs[I].CargoCapacity := 15;
-  ShipDefs[I].MissilePylons := 2;
+  ShipDefs[I].MissilePylons := 1;
   ShipDefs[I].BaseLaser := ltPulse;
   ShipDefs[I].FrontWeaponSlot := True;
   ShipDefs[I].RearWeaponSlot := False;
   ShipDefs[I].SideWeaponSlots := False;
-  ShipDefs[I].CapsuleHeight := 0.3;
+  ShipDefs[I].CapsuleHeight := 0.2;
   ShipDefs[I].CapsuleRadius := 0.2;
-  ShipDefs[I].EngineIndex := 2;
+  ShipDefs[I].EngineIndex := 0;
+  ShipDefs[I].InitialMissiles := 1;
   ShipDefs[I].Description := 'Cheap and cheerful. A good first ship.';
+  ShipDefs[I].Hyperspace := True;
 
   for I := 0 to ShipDefCount - 1 do
     ShipDefs[I].BasePrice := ShipDefs[I].TechLevel * 4000 + ShipDefs[I].CargoCapacity * 100 +
@@ -348,6 +365,16 @@ begin
   for I := 0 to ShipDefCount - 1 do
     if ShipDefs[I].Name = Name then
       Exit(I);
+end;
+
+function ShipClassToDefIndex(AShipClass: Integer): Integer;
+const
+  ClassToDef: array[0..7] of Integer = (6, 0, 1, 2, 3, 4, 5, -1);
+begin
+  if (AShipClass >= 0) and (AShipClass <= 7) then
+    Result := ClassToDef[AShipClass]
+  else
+    Result := -1;
 end;
 
 function GetRatingName(Rating: TShipRating): string;

@@ -178,6 +178,8 @@ type
     FTextSize: Integer;
     FText: array[0..511] of AnsiChar;
     function GetText: PAnsiChar;
+    function GetEditMode: Boolean;
+    procedure SetEditMode(AValue: Boolean);
   protected
     procedure Paint; override;
   public
@@ -185,6 +187,7 @@ type
     property OnChange: TNotifyEvent read FOnChange write FOnChange;
     property TextSize: Integer read FTextSize write FTextSize;
     property Text: PAnsiChar read GetText;
+    property EditMode: Boolean read GetEditMode write SetEditMode;
   end;
 
   { TSlider }
@@ -223,6 +226,7 @@ type
     property MaxValue: Single read FMaxValue write FMaxValue;
     property Value: Single read FValue write FValue;
     property CaptionRight: String read FCaptionRight write FCaptionRight;
+    ///property Enable: Boolean read
   end;
 
   { TMessageBox }
@@ -310,13 +314,17 @@ type
   private
     FActive: Integer;
     FCount: Integer;
+    FTabWidth: Integer;
     FOnChange: TIntegerEvent;
+    function GetTabWidth: Integer;
+    procedure SetTabWidth(AValue: Integer);
   protected
     procedure Paint; override;
   public
     constructor Create(AParent: TControl = nil);
     property OnChange: TIntegerEvent read FOnChange write FOnChange;
     property Active: Integer read FActive write FActive;
+    property TabWidth: Integer read GetTabWidth write SetTabWidth;
   end;
 
   { TScrollPanel }
@@ -718,7 +726,6 @@ begin
 end;
 
 { TTextBox }
-
 constructor TTextBox.Create(AParent: TControl);
 begin
   inherited Create(AParent);
@@ -734,12 +741,42 @@ begin
   Result := @FText[0];
 end;
 
+function TTextBox.GetEditMode: Boolean;
+begin
+  Result := FEditMode;
+end;
+
+procedure TTextBox.SetEditMode(AValue: Boolean);
+begin
+  FEditMode := AValue;
+end;
+
 procedure TTextBox.Paint;
 var
   R: TRectangle;
+  MousePos: TVector2;
+  OldText: string;
 begin
   R := RectangleCreate(Left, Top, Width, Height);
-  if GuiTextBox(R, @FText, FTextSize, FEditMode) = RESULT_CHANGED then
+  MousePos := GetMousePosition;
+
+  // Управление фокусом по клику мыши
+  if IsMouseButtonPressed(MOUSE_LEFT_BUTTON) then
+  begin
+    if CheckCollisionPointRec(MousePos, R) then
+      FEditMode := True
+    else
+      FEditMode := False;
+  end;
+
+  // Сохраняем старый текст
+  OldText := StrPas(@FText[0]);
+
+  // GuiTextBox — FEditMode передаётся по ссылке (var в raygui.pas)
+  GuiTextBox(R, @FText[0], FTextSize, FEditMode);
+
+  // Вызываем OnChange при любом изменении текста (real-time)
+  if FEditMode and (StrPas(@FText[0]) <> OldText) then
   begin
     if Assigned(FOnChange) then FOnChange(Self);
   end;
@@ -764,7 +801,7 @@ begin
   R := RectangleCreate(Left, Top, Width, Height);
   if GuiSlider(R, PAnsiChar(Caption), PAnsiChar(CaptionRight), @FValue, FMinValue, FMaxValue) = RESULT_CHANGED then
   begin
-    CaptionRight := IntToStr(Round(FValue));
+    CaptionRight := FormatFloat('0.##',FValue);
     if Assigned(FOnSliderChange) then FOnSliderChange(Self, FValue);
   end;
 end;
@@ -784,11 +821,12 @@ end;
 procedure TSliderBar.Paint;
 var
   R: TRectangle;
+
 begin
   R := RectangleCreate(Left, Top, Width, Height);
   if GuiSliderBar(R, PAnsiChar(Caption), PAnsiChar(CaptionRight), @FValue, FMinValue, FMaxValue) = RESULT_CHANGED then
   begin
-    CaptionRight := IntToStr(Round(FValue));
+    CaptionRight := FormatFloat('0.##',FValue);;
     if Assigned(FOnSliderChange) then FOnSliderChange(Self, FValue);
   end;
 end;
@@ -898,6 +936,18 @@ begin
   Height := 24;
   FActive := 0;
   FCount := 0;
+  // GuiSetStyle(TABBAR, TAB_ITEMS_WIDTH, 120)
+  // GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TextAlignment);
+end;
+
+function TTabBar.GetTabWidth: Integer;
+begin
+  result := GuiGetStyle(TABBAR, TAB_ITEMS_WIDTH);
+end;
+
+procedure TTabBar.SetTabWidth(AValue: Integer);
+begin
+  GuiSetStyle(TABBAR, TAB_ITEMS_WIDTH, AValue)
 end;
 
 procedure TTabBar.Paint;

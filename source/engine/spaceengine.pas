@@ -1115,17 +1115,25 @@ begin
   FActorIndex := Engine.GetCount();
 end;
 
-// Уничтожение актора
 destructor TSpaceActor.Destroy;
 begin
-  FreeEnhancedCollider(FEnhancedCollider);
-  if FModel.meshCount > 0 then
-    R3D_UnloadModel(FModel, True);
+  // 1. САМОЕ ВАЖНОЕ: Сообщаем менеджеру контактов об уничтожении,
+  // чтобы он обнулил свои указатели на этот объект.
+  if FEngine <> nil then
+    FEngine.FContactManager.RemoveAllContactsOf(Self);
+
+  // 2. Удаляем из списков движка
   if FEngine <> nil then
   begin
     FEngine.Remove(Self);
     FEngine.FDeadActorList.Remove(Self);
   end;
+
+  // 3. Освобождаем ресурсы
+  FreeEnhancedCollider(FEnhancedCollider);
+  if FModel.meshCount > 0 then
+    R3D_UnloadModel(FModel, True);
+
   inherited Destroy;
 end;
 
@@ -1946,8 +1954,18 @@ var
   i: Integer;
 begin
   for i := 0 to FCount - 1 do
-    if (FContacts[i].ActorA = Actor) or (FContacts[i].ActorB = Actor) then
+  begin
+    // Если находим наш актор в контакте — обнуляем указатель!
+    if FContacts[i].ActorA = Actor then
+      FContacts[i].ActorA := nil;
+
+    if FContacts[i].ActorB = Actor then
+      FContacts[i].ActorB := nil;
+
+    // Если хотя бы один участник контакта исчез (стал nil), контакт больше не активен
+    if (FContacts[i].ActorA = nil) or (FContacts[i].ActorB = nil) then
       FContacts[i].Active := False;
+  end;
 end;
 
 procedure TContactManager.Clear;
@@ -1966,15 +1984,25 @@ begin
     begin
       actorA := FContacts[i].ActorA;
       actorB := FContacts[i].ActorB;
-      if (actorA = nil) or actorA.IsDead or
-         (actorB = nil) or actorB.IsDead then
+
+      // Шаг 1: Сначала проверяем на nil. Если хотя бы один nil — прерываем.
+      // Это на 100% безопасно и не вызовет Access Violation.
+      if (actorA = nil) or (actorB = nil) then
       begin
         FContacts[i].Active := False;
         Continue;
       end;
+
+      // Шаг 2: Если указатели валидны, проверяем флаг уничтожения
+      if actorA.IsDead or actorB.IsDead then
+      begin
+        FContacts[i].Active := False;
+        Continue;
+      end;
+
+      // Шаг 3: Вызываем события только для живых и существующих акторов
       actorA.OnCollisionStay(actorB);
-      if (actorB <> nil) and not actorB.IsDead then
-        actorB.OnCollisionStay(actorA);
+      actorB.OnCollisionStay(actorA);
     end;
   end;
 end;
@@ -1982,22 +2010,28 @@ end;
 procedure TContactManager.Cleanup;
 var
   i, j: Integer;
-  wasActive: Boolean;
+  actorA, actorB: TSpaceActor;
 begin
   for i := FCount - 1 downto 0 do
   begin
     if not FContacts[i].Active then
     begin
-      // Контакт завершился — вызываем OnCollisionEnd
-      wasActive := True;
-      if wasActive then
+      actorA := FContacts[i].ActorA;
+      actorB := FContacts[i].ActorB;
+
+      // Теперь эта проверка абсолютно безопасна.
+      // Если объект был уничтожен, RemoveAllContactsOf уже сделал эти указатели nil.
+      if (actorA <> nil) and (actorB <> nil) then
       begin
-        if (FContacts[i].ActorA <> nil) and not FContacts[i].ActorA.IsDead then
-          FContacts[i].ActorA.OnCollisionEnd(FContacts[i].ActorB);
-        if (FContacts[i].ActorB <> nil) and not FContacts[i].ActorB.IsDead then
-          FContacts[i].ActorB.OnCollisionEnd(FContacts[i].ActorA);
+        // Раз указатели не nil, мы можем безопасно читать их свойства
+        if not actorA.IsDead and not actorB.IsDead then
+        begin
+          actorA.OnCollisionEnd(actorB);
+          actorB.OnCollisionEnd(actorA);
+        end;
       end;
-      // Удаляем из массива
+
+      // Удаляем элемент из массива сдвигом
       for j := i to FCount - 2 do
         FContacts[j] := FContacts[j + 1];
       Dec(FCount);

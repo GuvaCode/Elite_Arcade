@@ -94,6 +94,7 @@ type
     procedure DrawHullBar(x, y: Integer; hullCur, hullMax: Single);
     procedure DrawSpeedBar(x, y: Integer; speedCur, speedMax: Single);
     procedure DrawLaserBar(x, y: Integer; laserHeat, laserMax: Single);
+    procedure DrawMissileIndicator(x, y, index, total, loaded: Integer; isActive: Boolean);
     procedure DrawClockPanel(x, y, w, h: Integer);
     procedure DrawClockPanelColored(x, y, w, h: Integer; const BorderColor: TColorB);
   end;
@@ -260,6 +261,28 @@ begin
   else if laserHeat > 50 then col := ORANGE
   else col := FORESTGREEN;
   DrawBar(x, y, UI_BAR_WIDTH, UI_BAR_HEIGHT, pct, col, UI_BAR_CORNER);
+end;
+
+procedure THudBars.DrawMissileIndicator(x, y, index, total, loaded: Integer; isActive: Boolean);
+var
+  mw, gap, px: Integer;
+  missileColor: TColorB;
+begin
+  mw := 20;
+  gap := 8;
+  px := x + index * (mw + gap);
+
+  if index < loaded then
+  begin
+    if isActive then
+      missileColor := RED
+    else
+      missileColor := ColorCreate(200, 40, 40, 255);
+  end
+  else
+    missileColor := ColorCreate(50, 50, 50, 255);
+
+  DrawBar(px, y, mw, UI_BAR_HEIGHT, 1.0, missileColor, UI_BAR_CORNER);
 end;
 
 procedure THudBars.DrawClockPanel(x, y, w, h: Integer);

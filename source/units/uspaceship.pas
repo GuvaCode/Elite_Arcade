@@ -5,7 +5,8 @@ unit uSpaceShip;
 interface
 
 uses
-  Classes, SysUtils, raylib, raymath, math, r3d, SpaceEngine, global, particles, GameSounds, HudBars, raygui;
+  Classes, SysUtils, raylib, raymath, math, r3d, SpaceEngine, global, particles, GameSounds, HudBars, raygui, uequipment;
+//, uExhaustShader;
 
 const
   MAX_IMPACTS = 16;
@@ -31,8 +32,8 @@ const
 
 
 type
-  TShipClass = (scCobraMk3, scAspMk2, scFerdelance, scKrait, scPython, scViper, scMissle);
-  TShipRaiting =(Harmless, MostlyHarmless, Poor, Average, AboveAverage, Competent, Dangerous, Deadly, Elite);
+  TShipClass = (scAdder, scCobraMk3, scAspMk2, scFerdelance, scKrait, scPython, scViper, scMissle);
+
   TShipLaserClass = (lcPulse, lcBeam,lcBeamSpecial, lcMining, lcMilitary);
 
   { TExplosionEffect - отдельный класс для взрыва }
@@ -55,28 +56,28 @@ type
   { TSpaceShip }
   TSpaceShip = class(TSpaceActor)
   private
+    FShipDef: ^TShipDefinition;
+    FFallbackDef: TShipDefinition;
     FEnergyTrail: Single;
     FLaserClass: TShipLaserClass;
     FLaserColor: TColorB;
     FShipClass: TShipClass;
 
     // Система щита и повреждений
-    FShieldHealth: Single;           // Текущее здоровье щита
-    FHullHealth: Single;             // Текущее здоровье корпуса
-    FShieldRechargeTimer: Single;    // Таймер задержки восстановления щита
-    FShieldActive: Boolean;          // Активен ли щит
-    FShieldColor: TColorB;           // Цвет щита для визуализации
-    FMaxShield: Single;              // Макс. щит (зависит от корабля)
-    FShieldRechargeRate: Single;     // Скорость восстановления щита
-    FMaxHull: Single;                // Макс. корпус (зависит от корабля)
+    FShieldHealth: Single;
+    FHullHealth: Single;
+    FShieldRechargeTimer: Single;
+    FShieldActive: Boolean;
+    FShieldColor: TColorB;
 
     // Система смерти
     FDeathTimer: Single;              // Таймер эффекта смерти
     FIsDying: Boolean;               // Находится ли корабль в процессе смерти
     FExplosionEffect: TExplosionEffect;  // Эффект взрыва
 
-    FEngineIndex: Integer;           // Свет двигателя
-    FShipRaiting: TShipRaiting;
+    FShipRating: TShipRating;
+
+    FMissileCount: Integer;
 
     // Система стрельбы
     FShootCooldown: Single;
@@ -98,6 +99,10 @@ type
     FAtmoTimer: Single;             // Таймер — сбрасывается при коллизии
     FSavedAlbedo: array of TColorB; // Оригинальные цвета материалов
 
+    function GetMaxShield: Single;
+    function GetMaxHull: Single;
+    function GetEngineIndex: Integer;
+    procedure SetEngineIndex(AValue: Integer);
     function CanShoot: Boolean;
     procedure SetLaserColor(AValue: TColorB);
 
@@ -144,17 +149,18 @@ type
     property LaserClass: TShipLaserClass read FLaserClass write FLaserClass;
     property LaserColor: TColorB read FLaserColor write SetLaserColor;
     property ShieldHealth: Single read FShieldHealth;
-    property MaxShield: Single read FMaxShield;
-    property MaxHull: Single read FMaxHull;
+    property MaxShield: Single read GetMaxShield;
+    property MaxHull: Single read GetMaxHull;
     property HullHealth: Single read FHullHealth write FHullHealth;
     property ShieldActive: Boolean read FShieldActive;
     property IsDying: Boolean read FIsDying;
     property ExplosionEffect: TExplosionEffect read FExplosionEffect write FExplosionEffect;  // Эффект взрыва
     property EnergyTrail: Single read FEnergyTrail write FEnergyTrail;
-    property EngineIndex: Integer read FEngineIndex write FEngineIndex;
+    property EngineIndex: Integer read GetEngineIndex write SetEngineIndex;
     property BoostActive: Boolean read FBoostActive;
-    property ShipRaiting: TShipRaiting read FShipRaiting write FShipRaiting;
+    property ShipRating: TShipRating read FShipRating write FShipRating;
     property ShootTimer: Single read FShootTimer write FShootTimer;
+    property MissileCount: Integer read FMissileCount;
   end;
 
   { TPlayerShip }
@@ -169,6 +175,7 @@ type
     FMissileManagerObj: TObject;
     FTargetEntity: TSpaceActor;
     FMissileFiredCooldown: Single;
+    Bars: THudBars;
     procedure SetEnableLight(AValue: Boolean);
     procedure Shoot; override;
     function GetEnableLight: Boolean;
@@ -199,6 +206,38 @@ type
 implementation
 
 uses uLaser, uStation, uPlanet, uMissle; // Добавляем для использования TLaser
+
+{ TSpaceShip }
+
+function TSpaceShip.GetMaxShield: Single;
+begin
+  if FShipDef <> nil then
+    Result := FShipDef^.MaxShield
+  else
+    Result := 0;
+end;
+
+function TSpaceShip.GetMaxHull: Single;
+begin
+  if FShipDef <> nil then
+    Result := FShipDef^.MaxHull
+  else
+    Result := 0;
+end;
+
+function TSpaceShip.GetEngineIndex: Integer;
+begin
+  if FShipDef <> nil then
+    Result := FShipDef^.EngineIndex
+  else
+    Result := 0;
+end;
+
+procedure TSpaceShip.SetEngineIndex(AValue: Integer);
+begin
+  if FShipDef <> nil then
+    FShipDef^.EngineIndex := AValue;
+end;
 
 { TExplosionEffect }
 function RandomRange(const AMin, AMax: Single): Single;
@@ -414,13 +453,13 @@ begin
   end;
 
   // Восстанавливаем щит
-  if (FShieldHealth < FMaxShield) and (FShieldRechargeTimer <= 0) then
+  if (FShieldHealth < FShipDef^.MaxShield) and (FShieldRechargeTimer <= 0) then
   begin
-    FShieldHealth := FShieldHealth + (FShieldRechargeRate * DeltaTime);
+    FShieldHealth := FShieldHealth + (FShipDef^.ShieldRechargeRate * DeltaTime);
 
-    if FShieldHealth >= FMaxShield then
+    if FShieldHealth >= FShipDef^.MaxShield then
     begin
-      FShieldHealth := FMaxShield;
+      FShieldHealth := FShipDef^.MaxShield;
       FShieldActive := True;
       FShieldColor := SHIELD_COLOR_ACTIVE;
     end
@@ -429,7 +468,7 @@ begin
       FShieldActive := True;
       // Обновляем цвет при восстановлении
       FShieldColor := ColorLerp(SHIELD_COLOR_DEPLETED, SHIELD_COLOR_ACTIVE,
-                                 FShieldHealth / FMaxShield);
+                                 FShieldHealth / FShipDef^.MaxShield);
     end;
   end;
 end;
@@ -486,10 +525,10 @@ begin
         end;
 
         // Дополнительный эффект - если есть двигатель, делаем его еще ярче
-        if (FEngineIndex >= 0) and (FEngineIndex < Model.materialCount) then
+        if (FShipDef^.EngineIndex >= 0) and (FShipDef^.EngineIndex < Model.materialCount) then
         begin
-          Model.materials[FEngineIndex].emission.energy := EmissionIntensity * 2.0;
-          Model.materials[FEngineIndex].emission.color := TrailColor;
+          Model.materials[FShipDef^.EngineIndex].emission.energy := EmissionIntensity * 2.0;
+          Model.materials[FShipDef^.EngineIndex].emission.color := TrailColor;
         end;
       except
         // Игнорируем ошибки при работе с материалами
@@ -593,7 +632,7 @@ begin
   if FShieldHealth > 0 then
   begin
     FShieldColor := ColorLerp(SHIELD_COLOR_DEPLETED, SHIELD_COLOR_ACTIVE,
-                              FShieldHealth / FMaxShield);
+                              FShieldHealth / FShipDef^.MaxShield);
   end;
 end;
 
@@ -614,8 +653,8 @@ begin
   if not IsDead and not FIsDying then Exit;
 
   // Сбрасываем здоровье
-  FHullHealth := FMaxHull;
-  FShieldHealth := FMaxShield;
+  FHullHealth := FShipDef^.MaxHull;
+  FShieldHealth := FShipDef^.MaxShield;
   FShieldActive := True;
   FShieldColor := SHIELD_COLOR_ACTIVE;
   FShieldRechargeTimer := 0;
@@ -640,7 +679,7 @@ end;
 
 procedure TSpaceShip.RepairHull(Amount: Single);
 begin
-  FHullHealth := Min(FHullHealth + Amount, FMaxHull);
+  FHullHealth := Min(FHullHealth + Amount, FShipDef^.MaxHull);
   if (FHullHealth > 0) and IsDead then
   begin
     Revive;
@@ -681,7 +720,7 @@ begin
     begin
       for i := 0 to Model.materialCount - 1 do
       begin
-        if i = FEngineIndex then Continue;
+        if i = FShipDef^.EngineIndex then Continue;
         Model.materials[i].emission.energy := 0;
         Model.materials[i].albedo.color := FSavedAlbedo[i];
       end;
@@ -698,7 +737,7 @@ begin
 
   for i := 0 to Model.materialCount - 1 do
   begin
-    if i = FEngineIndex then Continue;
+    if i = FShipDef^.EngineIndex then Continue;
     // Плавное свечение обшивки
     Model.materials[i].emission.color := heatColor;
     Model.materials[i].emission.energy := FAtmoHeat * 4.0;
@@ -712,14 +751,15 @@ end;
 constructor TSpaceShip.Create(const AParent: TSpaceEngine; ShipClass_: TShipClass);
 var
   i: integer;
+  DefIdx: Integer;
 
 begin
   inherited Create(AParent);
 
   // Устанавливаем класс корабля
   FShipClass := ShipClass_;
-  FShipRaiting := Harmless;
-  FEnergyTrail := 60.0;
+  FShipRating := ratHarmless;
+  FEnergyTrail := 10.0;
 
   // Инициализация переменных смерти
   FDeathTimer := 0;
@@ -729,94 +769,66 @@ begin
 
   FLaserColor := GREEN;
 
-  // Загружаем модель корабля
-  case ShipClass_ of
-    scCobraMk3:
-    begin
+  DefIdx := ShipClassToDefIndex(Ord(ShipClass_));
+
+  if (DefIdx >= 0) and (DefIdx < ShipDefCount) then
+  begin
+    FShipDef := @ShipDefs[DefIdx];
+    LoadModelFromFile(FShipDef^.ModelPath);
+    CapsuleHeight := FShipDef^.CapsuleHeight;
+    CapsuleRadius := FShipDef^.CapsuleRadius;
+    MaxSpeed := FShipDef^.MaxSpeed;
+    FMissileCount := FShipDef^.InitialMissiles;
+
+    case FShipDef^.BaseLaser of
+      ltPulse: FLaserClass := lcPulse;
+      ltBeam: FLaserClass := lcBeam;
+      ltMining: FLaserClass := lcMining;
+      ltMilitary: FLaserClass := lcMilitary;
+    else
+      FLaserClass := lcMining;
+    end;
+  end
+  else
+  begin
+    // Fallback for missiles or unknown ship classes — создаём временный def
+    FillChar(FFallbackDef, SizeOf(FFallbackDef), 0);
+    FFallbackDef.EngineIndex := 0;
+    FFallbackDef.MaxShield := 0;
+    FFallbackDef.MaxHull := 0;
+    FFallbackDef.ShieldRechargeRate := 0;
+    FFallbackDef.CapsuleHeight := 0.1;
+    FFallbackDef.CapsuleRadius := 0.1;
+    FFallbackDef.MaxSpeed := 32;
+    FFallbackDef.BaseLaser := ltMining;
+    FShipDef := @FFallbackDef;
+
+    case ShipClass_ of
+      scMissle:
+      begin
+        LoadModelFromFile('data/models/ships/missle.glb');
+      end;
+    else
       LoadModelFromFile('data/models/ships/cobra_mk3.glb');
-      CapsuleHeight := 0.3;
-      CapsuleRadius := 0.3;
-      FEngineIndex := 2;
-      MaxSpeed := 35;
-      FMaxShield := 160;
-      FMaxHull := 256;
-      FShieldRechargeRate := 4.0;
+      FShipDef^.EngineIndex := 2;
+      FShipDef^.MaxShield := 160;
+      FShipDef^.MaxHull := 256;
+      FShipDef^.ShieldRechargeRate := 4.0;
     end;
 
-    scAspMk2:
-    begin
-      LoadModelFromFile('data/models/ships/asp_mk2.glb');
-      CapsuleHeight := 0.3;
-      CapsuleRadius := 0.2;
-      FEngineIndex := 2;
-      MaxSpeed := 40;
-      FMaxShield := 192;
-      FMaxHull := 350;
-      FShieldRechargeRate := 4.0;
-    end;
-
-    scFerdelance:
-    begin
-      LoadModelFromFile('data/models/ships/ferdelance.glb');
-      CapsuleHeight := 0.6;
-      CapsuleRadius := 0.2;
-      FEngineIndex := 0;
-      MaxSpeed := 30;
-      FMaxShield := 192;
-      FMaxHull := 150;
-      FShieldRechargeRate := 4.5;
-    end;
-
-    scKrait:
-    begin
-      LoadModelFromFile('data/models/ships/krait.glb');
-      CapsuleHeight := 1.6;
-      CapsuleRadius := 0.6;
-      FEngineIndex := 0;
-      MaxSpeed := 30;
-      FMaxShield := 192;
-      FMaxHull := 250;
-      FShieldRechargeRate := 2.5;
-    end;
-
-    scPython:
-    begin
-      LoadModelFromFile('data/models/ships/python.glb');
-      CapsuleHeight := 0.8;
-      CapsuleRadius := 0.3;
-      FEngineIndex := 1;
-      MaxSpeed := 20;
-      FMaxShield := 224;
-      FMaxHull := 450;
-      FShieldRechargeRate := 2.5;
-    end;
-
-    scViper:
-    begin
-      LoadModelFromFile('data/models/ships/viper.glb');
-      CapsuleHeight := 0.2;
-      CapsuleRadius := 0.2;
-      FEngineIndex := 1;
-      MaxSpeed := 32;
-      LaserClass := lcBeamSpecial;
-      FMaxShield := 128;
-      FMaxHull := 180;
-      FShieldRechargeRate := 4.0;
-    end;
-
-    scMissle:
-    begin
-      LoadModelFromFile('data/models/ships/missle.glb');
-      CapsuleHeight := 0.2;
-      CapsuleRadius := 0.2;
-      FEngineIndex := 0;
-      MaxSpeed := 32;
-    end;
+    CapsuleHeight := FShipDef^.CapsuleHeight;
+    CapsuleRadius := FShipDef^.CapsuleRadius;
+    MaxSpeed := FShipDef^.MaxSpeed;
+    FLaserClass := lcMining;
   end;
 
-  // Инициализация щита и повреждений (после установки FMaxShield)
-  FShieldHealth := FMaxShield;
-  FHullHealth := FMaxHull;
+  // Viper gets special beam laser
+  if ShipClass_ = scViper then
+    FLaserClass := lcBeamSpecial;
+
+  // Инициализация щита и повреждений (после установки FShipDef^.MaxShield)
+  FShieldHealth := FShipDef^.MaxShield;
+  FHullHealth := FShipDef^.MaxHull;
   FShieldRechargeTimer := 0;
   FShieldActive := True;
   FShieldColor := SHIELD_COLOR_ACTIVE;
@@ -833,7 +845,6 @@ begin
   FShootCooldown := 0.25;
   FShootTimer := 0;
   FLastShotTime := 0;
-  FLaserClass := lcMining;
 
   // Инициализация системы перегрева
   FLaserHeat := 0;
@@ -845,12 +856,12 @@ begin
   try
 
 
-    if (Model.materialCount > 0) and (FEngineIndex >= 0) and
-       (FEngineIndex < Model.materialCount) then
+    if (Model.materialCount > 0) and (FShipDef^.EngineIndex >= 0) and
+       (FShipDef^.EngineIndex < Model.materialCount) then
     begin
       // Настройка материалов двигателя
-      Model.materials[FEngineIndex].emission.color := TrailColor;
-      Model.materials[FEngineIndex].emission.energy := 0;
+      Model.materials[FShipDef^.EngineIndex].emission.color := TrailColor;
+      Model.materials[FShipDef^.EngineIndex].emission.energy := 0;
 
       // Настройка ORM параметров для всех материалов
       {
@@ -888,12 +899,18 @@ begin
   // Визуальный щит-барьер — УДАЛЁН (используем плазму перед кораблём)
   FAtmoHeat := 0.0;
   FAtmoTimer := 0.0;
+
+       // Шейдер выхлопа
+      //FExhaustShader := TExhaustShader.Create;
+      // Загружаем конфиг выхлопа из .cfg файла
+  //FExhaustShader.LoadCFG('data/models/ships/oolite_cobra3.cfg');
 end;
 
 destructor TSpaceShip.Destroy;
 var
   i: Integer;
 begin
+  //FreeAndNil(FExhaustShader);
   FreeAndNil(FExplosionEffect);
   for i := 0 to MAX_IMPACTS - 1 do
     FreeAndNil(FImpacts[i]);
@@ -988,17 +1005,17 @@ begin
     FShieldColor := SHIELD_COLOR_DEPLETED
   else if FShieldHealth > 0 then
     FShieldColor := ColorLerp(SHIELD_COLOR_DEPLETED, SHIELD_COLOR_ACTIVE,
-                              FShieldHealth / FMaxShield);
+                              FShieldHealth / FShipDef^.MaxShield);
 end;
 
 procedure TSpaceShip.RepairShield(Amount: Single);
 begin
-  FShieldHealth := Min(FShieldHealth + Amount, FMaxShield);
+  FShieldHealth := Min(FShieldHealth + Amount, FShipDef^.MaxShield);
   if FShieldHealth > 0 then
   begin
     FShieldActive := True;
     FShieldColor := ColorLerp(SHIELD_COLOR_DEPLETED, SHIELD_COLOR_ACTIVE,
-                              FShieldHealth / FMaxShield);
+                              FShieldHealth / FShipDef^.MaxShield);
   end;
 end;
 
@@ -1009,12 +1026,12 @@ end;
 
 function TSpaceShip.GetShieldPercent: Single;
 begin
-  Result := FShieldHealth / FMaxShield;
+  Result := FShieldHealth / FShipDef^.MaxShield;
 end;
 
 function TSpaceShip.GetHullPercent: Single;
 begin
-  Result := FHullHealth / FMaxHull;
+  Result := FHullHealth / FShipDef^.MaxHull;
 end;
 
 function TSpaceShip.IsLaserOverheated: Boolean;
@@ -1065,13 +1082,13 @@ begin
   inherited Update(DeltaTime);
 
   // Визуальные эффекты двигателя
-  if (Model.materialCount > 0) and (FEngineIndex >= 0) then
+  if (Model.materialCount > FShipDef^.EngineIndex) and (FShipDef^.EngineIndex >= 0) then
   begin
-    Model.materials[FEngineIndex].emission.color := TrailColor;
+    Model.materials[FShipDef^.EngineIndex].emission.color := TrailColor;
     if FBoostActive then
-      Model.materials[FEngineIndex].emission.energy := Clamp(Abs(Self.GetSpeed)/FBaseMaxSpeed * FEnergyTrail * 1.15, 0.1, FEnergyTrail * 1.15)
+      Model.materials[FShipDef^.EngineIndex].emission.energy := Clamp(Abs(Self.GetSpeed)/FBaseMaxSpeed * FEnergyTrail * 1.0, 0.1, FEnergyTrail * 1.0)
     else
-      Model.materials[FEngineIndex].emission.energy := Clamp(Abs(Self.GetSpeed)/MaxSpeed * FEnergyTrail, 0.1, FEnergyTrail);
+      Model.materials[FShipDef^.EngineIndex].emission.energy := Clamp(Abs(Self.GetSpeed)/MaxSpeed * FEnergyTrail, 0.1, FEnergyTrail);
   end;
 
   // Обновляем буст (проверка расстояния до объектов)
@@ -1094,6 +1111,8 @@ end;
 procedure TSpaceShip.Render;
 var
   i: integer;
+ // ExhaustData: TExhaustPlumeData;
+  SpeedNorm: Single;
 begin
   // Рендерим эффект взрыва если он есть
   if FExplosionEffect <> nil then
@@ -1103,6 +1122,29 @@ begin
   if IsDead then Exit;
 
   inherited Render;
+
+  // Рендерим выхлоп двигателя
+ { if FExhaustShader <> nil then
+  begin
+    SpeedNorm := Abs(GetSpeed) / Max(MaxSpeed, 0.001);
+    if SpeedNorm > 0.01 then
+    begin
+      ExhaustData.Position := Vector3Add(Position,
+        Vector3Scale(GetForward, -0.15));  // Смещаем назад за корабль
+      ExhaustData.Forward := GetForward;
+      ExhaustData.Right := GetRight;
+      ExhaustData.Up := GetUp;
+      ExhaustData.ScaleX := 0.03;
+      ExhaustData.ScaleY := 0.03;
+      ExhaustData.ScaleZ := 0.7;
+      ExhaustData.Speed := SpeedNorm;
+      ExhaustData.EmissiveR := TrailColor.r / 255.0;
+      ExhaustData.EmissiveG := TrailColor.g / 255.0;
+      ExhaustData.EmissiveB := TrailColor.b / 255.0;
+      ExhaustData.Energy := FEnergyTrail;
+      FExhaustShader.Draw(ExhaustData);
+    end;
+  end; }
 
   // Рендерим все активные эффекты
   for i := 0 to MAX_IMPACTS - 1 do
@@ -1147,7 +1189,7 @@ constructor TPlayerShip.Create(const AParent: TSpaceEngine;
   ShipClass_: TShipClass);
 begin
   inherited Create(AParent, ShipClass_);
-
+  Bars := THudBars.Create;
   FPrevWasMoving := False;
   FIsMoving := False;
   EngineAmbient.looping := True;
@@ -1155,7 +1197,10 @@ begin
   FCurrentSoundHit := 0;
   FEnergyLowPlayed := False;
   FEnableLight := False;
-  FMissileManagerObj := TMissileManager.Create;
+  if FShipDef <> nil then
+    FMissileManagerObj := TMissileManager.Create(FShipDef^.MissilePylons)
+  else
+    FMissileManagerObj := TMissileManager.Create;
   FTargetEntity := nil;
   FMissileFiredCooldown := 0;
   SetupLight;
@@ -1163,6 +1208,7 @@ end;
 
 destructor TPlayerShip.Destroy;
 begin
+  Bars.Free;
   FMissileManagerObj.Free;
   if R3D_IsLightValid(FSearchlight) then
     R3D_DestroyLight(FSearchlight);
@@ -1246,7 +1292,7 @@ var
   TextStr: string;
   TextPos: TVector2;
   TextSize: TVector2;
-  Bars: THudBars;
+
   Mgr: TMissileManager;
   MissileY: Integer;
   MissileColor: TColorB;
@@ -1259,19 +1305,19 @@ begin
   BarX := UI_BAR_PADDING;
   BarY := GetScreenHeight() - (UI_BAR_HEIGHT + UI_BAR_GAP) * 4 - UI_BAR_PADDING;
 
-  Bars := THudBars.Create;
-  try
-    Bars.DrawShieldBar(BarX, BarY, FShieldHealth, FMaxShield);
 
-    TextStr := Format('SHIELD: %.0f/%.0f', [FShieldHealth, FMaxShield]);
+  try
+    Bars.DrawShieldBar(BarX, BarY, FShieldHealth, FShipDef^.MaxShield);
+
+    TextStr := Format('SHIELD: %.0f/%.0f', [FShieldHealth, FShipDef^.MaxShield]);
     TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
     TextPos := Vector2Create(BarX + 22, BarY + (UI_BAR_HEIGHT - TextSize.y) / 2);
     DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, WHITE);
     GuiDrawIcon(202,Trunc(TextPos.x - 18),Trunc(TextPos.y - 3 ), 1, WHITE);
 
-    Bars.DrawHullBar(BarX, BarY + UI_BAR_HEIGHT + UI_BAR_GAP, FHullHealth, FMaxHull);
+    Bars.DrawHullBar(BarX, BarY + UI_BAR_HEIGHT + UI_BAR_GAP, FHullHealth, FShipDef^.MaxHull);
 
-    TextStr := Format('HULL: %.0f/%.0f', [FHullHealth, FMaxHull]);
+    TextStr := Format('HULL: %.0f/%.0f', [FHullHealth, FShipDef^.MaxHull]);
     TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
     TextPos := Vector2Create(BarX + 22, BarY + UI_BAR_HEIGHT + UI_BAR_GAP + (UI_BAR_HEIGHT - TextSize.y) / 2);  // barx+10
     DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, WHITE);
@@ -1310,55 +1356,26 @@ begin
       DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, ORANGE);
     end;
 
-    // === MISSILE STATUS (top-left corner) ===
+    // === MISSILE INDICATORS (right of laser bar) ===
     Mgr := TMissileManager(FMissileManagerObj);
-    MissileY := 10;
+    MissileY := BarY + (UI_BAR_HEIGHT + UI_BAR_GAP) * 3;
 
-    case Mgr.GetStatus of
-      msSafe:
-        TextStr := 'MISSILES: SAFE';
-      msArmed:
-        TextStr := Format('MISSILES: ARMED [%d/%d]', [Mgr.GetMissileCount, Mgr.PylonCount]);
-      msTargetLocked:
-        TextStr := Format('MISSILE: LOCKED [%d/%d]', [Mgr.GetMissileCount, Mgr.PylonCount]);
-    else
-      TextStr := 'MISSILES: NONE';
-    end;
-
-    if Mgr.GetMissileCount = 0 then
-      MissileColor := DARKGRAY
-    else if Mgr.GetStatus = msTargetLocked then
-      MissileColor := RED
-    else if Mgr.GetStatus = msArmed then
-      MissileColor := YELLOW
-    else
-      MissileColor := WHITE;
-
-    TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
-    TextPos := Vector2Create(10, MissileY);
-    DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, MissileColor);
-
-    // Draw pylon indicators
-    for I := 0 to Mgr.PylonCount - 1 do
-    begin
-      if I < Mgr.GetMissileCount then
-        DrawRectangle(10 + I * 12, MissileY + 14, 8, 8, RED)
-      else
-        DrawRectangle(10 + I * 12, MissileY + 14, 8, 8, DARKGRAY);
-    end;
-
-    // Target info
+    // Target info above missile indicators
     if (Mgr.Target <> nil) and not Mgr.Target.IsDead then
     begin
       TargetDist := Vector3Distance(Position, Mgr.Target.Position);
       TextStr := Format('TARGET: %.1f', [TargetDist]);
       TextSize := MeasureTextEx(GetFontDefault, PChar(TextStr), FontSize, 1);
-      TextPos := Vector2Create(60, MissileY);
+      TextPos := Vector2Create(BarX + UI_BAR_WIDTH + 10, MissileY - TextSize.y - 4);
       DrawTextEx(GetFontDefault, PChar(TextStr), TextPos, FontSize, 1, ORANGE);
     end;
 
+    // Draw pylon indicators using shader
+    for I := 0 to Mgr.PylonCount - 1 do
+      Bars.DrawMissileIndicator(BarX + UI_BAR_WIDTH + 10, MissileY, I, Mgr.PylonCount, Mgr.GetMissileCount, Mgr.GetStatus in [msArmed, msTargetLocked]);
+
   finally
-    Bars.Free;
+    //
   end;
 end;
 
@@ -1376,6 +1393,8 @@ begin
   ForwardDir := GetForward;
   NewMissile := TMissile.Create(Engine, Position, Mgr.Target, ForwardDir);
   NewMissile.ParentActor := Self;
+  NewMissile.Rotation := Rotation;
+  NewMissile.Velocity := Velocity;
 
   if NewMissile <> nil then
   begin
@@ -1384,6 +1403,7 @@ begin
     Universe.UseMissile;
     Mgr.SelectNextPylon;
     FMissileFiredCooldown := 0.5;
+    PlaySound(MissileLaunch);
   end;
 end;
 
@@ -1512,7 +1532,7 @@ begin
   if NearObject then Exit;
 
   FBaseMaxSpeed := MaxSpeed;
-  MaxSpeed := MaxSpeed * 2;
+  MaxSpeed := MaxSpeed * 4;  // 4 or 2 ?
   FBoostActive := True;
 end;
 

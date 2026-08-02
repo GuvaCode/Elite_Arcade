@@ -5,11 +5,12 @@ unit global;
 interface
 
 uses
-  SysUtils, r3d, raylib, raygui, EliteUniverse, GameSounds;
+  SysUtils, r3d, raylib, raygui, EliteUniverse, GameSounds, SkyBox, uGalaxychar;
 
 const
-  SCREEN_LOAD = $0001;
+  SCREEN_MENU = $0001;
   SCREEN_SPACE = $0002;
+  SCREEN_STATION = $0003;
 
   FONT_SIZE = 14;
 
@@ -25,11 +26,13 @@ var
   Universe: TEliteUniverse;
   GameFont: TFont;
   ExpoTexture, BgTexture: TTexture;
-  PlanetTexture: array[0..0] of TTexture;
+  PlanetTexture: TTexture;
   TargetPlanet: Integer;
   CameraPosition: TVector3;
   NewGame: Boolean;
   GameClock: Double;
+  NebulaSkybox: TNebulaSkybox;
+  GalaxyChar: TGalaxyChar;
 
 function ClockToString(Seconds: Double): string;
 procedure ClockAddSeconds(Seconds: Double);
@@ -62,11 +65,9 @@ begin
 end;
 
 procedure UnloadTextures;
-var i: Integer;
 begin
-  for i := Low(PlanetTexture) to High(PlanetTexture) do
-    if PlanetTexture[i].Id > 0 then
-      UnloadTexture(PlanetTexture[i]);
+  if PlanetTexture.Id > 0 then
+    UnloadTexture(PlanetTexture);
   if ExpoTexture.Id > 0 then
     UnloadTexture(ExpoTexture);
   if GameFont.texture.id > 0 then

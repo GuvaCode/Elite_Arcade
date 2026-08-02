@@ -2,7 +2,7 @@ unit uAiShips;
 {$mode ObjFPC}{$H+}
 interface
 uses
-  RayLib, RayMath, Classes, SysUtils, SpaceEngine, uSpaceShip, DigestMath, Math;
+  RayLib, RayMath, Classes, SysUtils, SpaceEngine, uSpaceShip, DigestMath, Math, uequipment;
 
 const
   AI_INPUT_STEP      = 0.2;
@@ -130,13 +130,13 @@ begin
   FUndockTarget := nil;
   FBoostCooldown := 5.0 + Random(10);
 
-  case ShipRaiting of
-    Elite:        begin FShootThreshold := 3.0; end;
-    Deadly:       begin FShootThreshold := 3.5; end;
-    Dangerous:    begin FShootThreshold := 4.0; end;
-    Competent:    begin FShootThreshold := 5.0; end;
-    AboveAverage: begin FShootThreshold := 6.0; end;
-    else          begin FShootThreshold := 8.0; end;
+  case ShipRating of
+    ratElite:        begin FShootThreshold := 3.0; end;
+    ratDeadly:       begin FShootThreshold := 3.5; end;
+    ratDangerous:    begin FShootThreshold := 4.0; end;
+    ratCompetent:    begin FShootThreshold := 5.0; end;
+    ratAboveAverage: begin FShootThreshold := 6.0; end;
+    else              begin FShootThreshold := 8.0; end;
   end;
 end;
 

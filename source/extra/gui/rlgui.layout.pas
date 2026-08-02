@@ -25,6 +25,7 @@ type
 
   TControl = class
   private
+    FEnabled: Boolean;
     FHint: string;
     FParent: TControl;
     FChildren: TList;
@@ -77,6 +78,7 @@ type
     property TextAlignment: TGuiTextAlignment read FTextAlignment write FTextAlignment;
     property TextWrapMode: TGuiTextWrapMode read FTextWrapMode write FTextWrapMode;
     property TextAlignmentVertical: TGuiTextAlignmentVertical read FTextAlignmentVertical write FTextAlignmentVertical;
+    property Enabled: Boolean read FEnabled write FEnabled;
   end;
 
   { TRootControl }
@@ -128,6 +130,7 @@ begin
   FRelativeLeft := 0;
   FRelativeTop := 0;
   FModal := False;
+  FEnabled := True;
   FTextAlignmentVertical := TEXT_ALIGN_MIDDLE;
   GuiEnableTooltip();
   if FParent <> nil then
@@ -315,20 +318,21 @@ end;
 
 procedure TControl.Draw;
 var
-  i: Integer;
+  i,state: Integer;
   c: TControl;
 begin
   if not Visible then Exit;
 
   if FParent = nil then
     UpdateLayout;
-
+  state := GuiGetState;
+  if not FEnabled then GuiSetState(STATE_DISABLED);
   GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TextAlignment);
   GuiSetStyle(DEFAULT, TEXT_ALIGNMENT_VERTICAL, TextAlignmentVertical);
   GuiSetStyle(DEFAULT, TEXT_WRAP_MODE, TextWrapMode);
 
   Paint;
-
+  GuiSetState(state);
   GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_LEFT);
   GuiSetStyle(DEFAULT, TEXT_ALIGNMENT_VERTICAL, TEXT_ALIGN_MIDDLE);
   GuiSetStyle(DEFAULT, TEXT_WRAP_MODE, TEXT_WRAP_NONE);

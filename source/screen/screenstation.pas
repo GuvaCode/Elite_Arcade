@@ -7,8 +7,7 @@ interface
 uses
   Classes, SysUtils, ScreenManager, raylib, global, uStationTrade;
 
-const
-  SCREEN_STATION = $0003;
+
 
 type
   TScreenStation = class(TGameScreen)
@@ -40,8 +39,8 @@ end;
 
 procedure TScreenStation.Update(MoveCount: Single);
 begin
-  if IsKeyReleased(KEY_E) then
-    ExitScreen(SCREEN_SPACE);
+ // if IsKeyReleased(KEY_E) then
+ //   ExitScreen(SCREEN_SPACE);
 
   if Assigned(FTradeScreen) then
   begin

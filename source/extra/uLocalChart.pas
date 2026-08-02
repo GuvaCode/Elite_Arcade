@@ -42,6 +42,7 @@ type
     constructor Create;
     destructor Destroy; override;
     procedure Toggle;
+    function isToggle: Boolean;
     procedure Update(DeltaTime: Single);
     procedure Render;
     property Visible: Boolean read FVisible write SetVisible;
@@ -74,6 +75,16 @@ begin
     ShowCursor
   else
     HideCursor;
+end;
+
+function TLocalChart.isToggle: Boolean;
+begin
+  FVisible := not FVisible;
+  if FVisible then
+    ShowCursor
+  else
+    HideCursor;
+  result:= FVisible;
 end;
 
 procedure TLocalChart.Update(DeltaTime: Single);
@@ -342,7 +353,7 @@ begin
   InfoY := OY + 38;
 
   PanelRect := RectangleCreate(InfoX, InfoY, PanelW, PanelH);
-  GuiPanel(PanelRect, 'ИНФОРМАЦИЯ');
+  GuiPanel(PanelRect, 'INFORMATION');
 
   InfoY += 28;
   InfoX += 10;

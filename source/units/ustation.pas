@@ -24,12 +24,10 @@ type
   { TSpaceStation }
   TSpaceStation = class(TSpaceActor)
   private
-    FImpacts: array[0..MAX_IMPACTS-1] of TLaserImpact;  // Пул эффектов
+    FImpacts: array[0..MAX_IMPACTS-1] of TLaserImpact;
     FStationClass: TStationClass;
     FStationDockSpavnPoint, FStationToPoint: TVector3;
-    FDebugSphere: TR3D_Mesh;
-    FDebugMaterial: TR3D_Material;
-    function GetFreeImpact: TLaserImpact;  // Получить свободный эффект
+    function GetFreeImpact: TLaserImpact;
   public
     procedure OnCollision(const Actor: TSpaceActor); override;
     constructor Create(const AParent: TSpaceEngine; StationClass: TStationClass); reintroduce;
@@ -170,11 +168,8 @@ begin
 
 
 
-  FDebugSphere := R3D_GenMeshSphere(0.5, 64, 64);
-  FDebugMaterial := R3D_GetDefaultMaterial();
-
-
 end;
+
 
 destructor TSpaceStation.Destroy;
 var
@@ -182,7 +177,6 @@ var
 begin
   for i := 0 to MAX_IMPACTS - 1 do
     FImpacts[i].Free;
-  R3D_UnloadMesh(FDebugSphere);
   inherited Destroy;
 end;
 

@@ -84,7 +84,7 @@ begin
  FPlanetClodsMesh := R3D_GenMeshSphere(80.5, FRings, FSlices);
  FPlanetClodsMaterial := R3D_MATERIAL_BASE();
  FPlanetClodsMaterial.transparencyMode := R3D_TRANSPARENCY_ALPHA;
- FPlanetClodsMaterial.albedo.texture := PlanetTexture[0];
+ FPlanetClodsMaterial.albedo.texture := PlanetTexture;
  FPlanetClodsMaterial.albedo.color := ColorCreate(255, 255, 255, 255);
 
  FPlanetAtmosphereMesh := R3D_GenMeshSphere(100, FRings, FSlices);

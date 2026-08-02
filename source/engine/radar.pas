@@ -29,7 +29,7 @@ type
     FEllipseLoc, FColorLoc: Integer;
     FShadowRadiusLoc, FShadowOffsetLoc, FShadowScaleLoc, FShadowColorLoc: Integer;
     FBorderThicknessLoc, FBorderColorLoc: Integer;
-
+    ZoomBars: THudBars;
     procedure DrawScannerGrid(cx, cy: Integer; ww, hh: Single; cameraFovy: Single);
     procedure DrawCompass(cx, cy: Integer; compassSize: Single);
     procedure DrawLollipops(cx, cy: Integer; ww, hh, zFactor, yFactor, upscale: Single);
@@ -81,10 +81,12 @@ begin
   FShadowColorLoc := GetShaderLocation(FShader, 'shadowColor');
   FBorderThicknessLoc := GetShaderLocation(FShader, 'borderThickness');
   FBorderColorLoc := GetShaderLocation(FShader, 'borderColor');
+  ZoomBars := THudBars.Create;
 end;
 
 destructor TRadar.Destroy;
 begin
+  ZoomBars.Free;
   UnloadShader(FShader);
   SetLength(FVisibleObjects, 0);
   inherited Destroy;
@@ -478,7 +480,7 @@ var
   shadowRadiusVal, shadowScaleVal, borderThicknessVal: Single;
   ZoomText: string;
   ZoomX, ZoomY, ZoomW, ZoomH: Integer;
-  ZoomBars: THudBars;
+
 begin
   if (FPlayer = nil) or (FEngine = nil) then Exit;
 
@@ -549,12 +551,12 @@ begin
   ZoomW := 55;
   ZoomH := 22;
 
-  ZoomBars := THudBars.Create;
+
   try
     ZoomBars.DrawClockPanelColored(ZoomX, ZoomY, ZoomW, ZoomH, FRadarColor);
     DrawText(PChar(ZoomText), ZoomX + 6, ZoomY + 6, 8, FRadarColor);
   finally
-    ZoomBars.Free;
+  ///
   end;
 end;
 

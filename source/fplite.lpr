@@ -8,9 +8,10 @@ uses
   {$IFDEF UNIX}
   CThreads,
   {$ENDIF}
-  Classes, SysUtils, CustApp, RayLib, raygui, ScreenManager, ScreenSpace, uPlanetChart, ScreenStation, SpaceEngine,
+  Classes, SysUtils, CustApp, RayLib, raygui, ScreenManager, ScreenSpace,
+  uGalaxychar, ScreenStation, SpaceEngine,
   r3d, Dust, debugmenu, uPlanet, enhanced, uStation, particles,
-  uSpaceShip, SkyBox, DigestMath, global, ScreenLoader,
+  uSpaceShip, SkyBox, DigestMath, global, ScreenMenu,
   EliteUniverse, SoundManager, uAsteroid, uAiShips, uMissle, Radar, GameSounds, GameGraphics, uLocalChart;
 
 
@@ -28,7 +29,7 @@ type
     destructor Destroy; override;
   end;
 
-  const AppTitle = 'raylib - basic window';
+  const AppTitle = 'ELITE-ARCADE';
 
 { TRayApplication }
 
@@ -38,14 +39,19 @@ begin
   inherited Create(TheOwner);
 
   SetConfigFlags(FLAG_FULLSCREEN_MODE or FLAG_VSYNC_HINT or FLAG_WINDOW_HIGHDPI);
-  InitWindow(GetScreenWidth, GetScreenHeight, AppTitle);
+
+  InitWindow(GetScreenWidth, GetScreenHeight,  AppTitle);
+
+  InitAudioDevice();
+
   R3D_Init(GetScreenWidth, GetScreenHeight);
 
   Graphics := TGameGraphics.Create;
-  Graphics.Apply;
- // Graphics.LoadFromFile(SETTINGS_PATH);
+  //Graphics.VSyncEnabled:=False;
+ // Graphics.Apply;
+  Graphics.LoadFromFile(SETTINGS_PATH); // apply уже в процедуре
 
-  InitAudioDevice();
+
 
   Universe := TEliteUniverse.Create;
  // Universe.SetDescriptionFile('data/lang/planet_descriptions_ru.lng');
@@ -53,13 +59,41 @@ begin
 
   GameClock := 3284 * 365 * 86400.0;
 
+  BgTexture := LoadTexture('data/textures/background/Bridge.png');
+  ExpoTexture := LoadTexture('data/textures/gfx/Explosion.png');
+
+  GameFont := LoadFont('data/fonts/monocode-medium.ttf');
+  LoadFontWithPreset(GameFont, 'data/fonts/monocode-medium.ttf', 3);
+  SetTextureFilter(GameFont.texture, TEXTURE_FILTER_POINT);
+  GuiLoadStyle('data/style_cyber.rgs');
+  GuiSetFont(GameFont);
+  GuiSetAlpha(0.8);
+  LoadAllSounds;
+  //SetMusicLevel(1.0);
+ ///0 LoadMusicSettings;
+ ///SetFXVolume(1.0);
+
+
+  PlanetTexture := LoadTexture('data/textures/clouds/Earth-Clouds-Map-min.png');
+
+    if NebulaSkybox = nil then
+  begin
+    NebulaSkybox := TNebulaSkybox.Create(GetScreenWidth, GetScreenHeight);
+    NebulaSkybox.SetNebulaIndex(raylib.GetRandomValue(4,254));
+  end;
+
+
+  GalaxyChar := TGalaxyChar.Create;
+
   FScreenManager := TScreenManager.Create;
-  //FScreenManager.Add(Tgamescreen_mainmenu, SCREEN_MAINMENU);
-  FScreenManager.Add(TScreenLoader, SCREEN_LOAD);
+
+
+
+
+  FScreenManager.Add(TScreenMenu, SCREEN_MENU);
   FScreenManager.Add(TScreenSpace, SCREEN_SPACE);
   FScreenManager.Add(TScreenStation, SCREEN_STATION);
-  FScreenManager.Add(TScreenChart, SCREEN_PLANETCHART);
-  FScreenManager.ShowScreen(SCREEN_LOAD); //Show Screen
+  FScreenManager.ShowScreen(SCREEN_MENU); //Show Screen
 
 
 
@@ -97,6 +131,9 @@ begin
   end;
   FScreenManager.Free;
   UnloadAllSounds;
+
+  FreeAndNil(GalaxyChar);
+
   Universe.Free;
 
   CloseWindow();

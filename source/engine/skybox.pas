@@ -7,7 +7,7 @@ interface
 uses
   SysUtils, Math,
   raylib,
-  r3d, global, GameGraphics,
+  r3d, GameGraphics,
   raymath;
 
 const
@@ -72,7 +72,7 @@ type
 
 
 implementation
-
+uses global;
 { TNebulaLayer }
 
 constructor TNebulaLayer.Create(AColor: TVector3);

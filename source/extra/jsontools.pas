@@ -1083,6 +1083,7 @@ var
   N: TJsonNode;
   A, B: PChar;
   S: string;
+  ChildNode: TJsonNode;
 begin
   Result := nil;
   // AsObject;
@@ -1121,10 +1122,11 @@ begin
     if B^ = '/' then
     begin
       SetString(S, A, B - A);
-      if N.Child(S) = nil then
+      ChildNode := N.Child(S); // jsontools.pas(1125,29) Error: Illegal expression
+      if ChildNode = nil then
         N := N.Add(S)
       else
-        N := N.Child(S);
+        N := ChildNode;
       A := B + 1;
       B := A;
     end
@@ -1134,10 +1136,11 @@ begin
       if B^ = #0 then
       begin
         SetString(S, A, B - A);
-        if N.Child(S) = nil then
+        ChildNode := N.Child(S);
+        if ChildNode = nil then
           N := N.Add(S)
         else
-          N := N.Child(S);
+          N := ChildNode;
       end;
     end;
   end;
@@ -1412,7 +1415,7 @@ function JsonStringDecode(const S: string): string;
         begin
           if (C[1] in Hex) and (C[2] in Hex) and (C[3] in Hex) and (C[4] in Hex) then
           begin
-            J := UnicodeToSize(HexToInt(C[1], C[2], C[3], C[4]){%H-});
+            J := UnicodeToSize(HexToInt(C[1], C[2], C[3], C[4]));
             if J = 0 then
               Exit(0);
             Inc(I, J - 1);
@@ -1462,7 +1465,7 @@ begin
       end
       else if C^ = 'u' then
       begin
-        H := UnicodeToString(HexToInt(C[1], C[2], C[3], C[4]){%H-});
+        H := UnicodeToString(HexToInt(C[1], C[2], C[3], C[4]));
         for J := 1 to Length(H) - 1 do
         begin
           R[I] := H[J];

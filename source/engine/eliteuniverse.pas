@@ -93,12 +93,6 @@ type
     PassengerCount: Integer;
     KillCount: Integer;
     Rating: TShipRating;
-    FuelScoops: Boolean;
-    FuelInjectors: Boolean;
-    ECM: Boolean;
-    EscapePod: Boolean;
-    DockingComputer: Boolean;
-    CloakingDevice: Boolean;
     EnergyRechargeMultiplier: Single;
   end;
 
@@ -967,19 +961,13 @@ begin
   FPlayer.AftWeapon := ltNone;
   FPlayer.PortWeapon := ltNone;
   FPlayer.StarboardWeapon := ltNone;
-  FPlayer.MissileCount := 0;
+  FPlayer.MissileCount := ShipDefs[FPlayer.ShipIndex].InitialMissiles;
   FPlayer.HardenedMissiles := 0;
   FPlayer.PassengerBerths := 0;
   FPlayer.PassengerCount := 0;
   FillChar(FPlayer.Passengers, SizeOf(FPlayer.Passengers), 0);
   FPlayer.KillCount := 0;
   FPlayer.Rating := ratHarmless;
-  FPlayer.FuelScoops := False;
-  FPlayer.FuelInjectors := False;
-  FPlayer.ECM := False;
-  FPlayer.EscapePod := False;
-  FPlayer.DockingComputer := False;
-  FPlayer.CloakingDevice := False;
   FPlayer.EnergyRechargeMultiplier := 1.0;
 
   // Инициализация ГСЧ
@@ -1645,7 +1633,7 @@ begin
 
   if not CanBuyEquipment(EqID) then Exit;
 
-  FPlayer.Cash -= Price;
+  FPlayer.Cash := FPlayer.Cash - Price;
   InstallEquipment(EqID);
   Result := True;
 end;
@@ -1660,22 +1648,18 @@ begin
 
   Price := EquipmentDefs[EqID].Price div 2;
   RemoveEquipment(EqID);
-  FPlayer.Cash += Price;
+  FPlayer.Cash := FPlayer.Cash + Price;
   Result := True;
 end;
 
 function TEliteUniverse.HasEquipment(EqID: TEquipmentType): Boolean;
+var
+  I: Integer;
 begin
-  case EqID of
-    eqFuelScoops: Result := FPlayer.FuelScoops;
-    eqFuelInjectors: Result := FPlayer.FuelInjectors;
-    eqECM: Result := FPlayer.ECM;
-    eqEscapePod: Result := FPlayer.EscapePod;
-    eqDockingComputer: Result := FPlayer.DockingComputer;
-    eqCloakingDevice: Result := FPlayer.CloakingDevice;
-  else
-    Result := False;
-  end;
+  Result := False;
+  for I := 0 to FPlayer.EquipmentCount - 1 do
+    if FPlayer.InstalledEquipment[I] = EqID then
+      Exit(True);
 end;
 
 function TEliteUniverse.CanBuyEquipment(EqID: TEquipmentType): Boolean;
@@ -1709,24 +1693,22 @@ end;
 
 procedure TEliteUniverse.InstallEquipment(EqID: TEquipmentType);
 begin
+  if EqID = eqNone then Exit;
+  if FPlayer.EquipmentCount >= MAX_EQUIPMENT then Exit;
+
+  FPlayer.InstalledEquipment[FPlayer.EquipmentCount] := EqID;
+  Inc(FPlayer.EquipmentCount);
+
   case EqID of
-    eqFuelScoops: FPlayer.FuelScoops := True;
-    eqFuelInjectors: FPlayer.FuelInjectors := True;
-    eqECM: FPlayer.ECM := True;
-    eqEscapePod: FPlayer.EscapePod := True;
-    eqDockingComputer: FPlayer.DockingComputer := True;
-    eqCloakingDevice: FPlayer.CloakingDevice := True;
     eqEnergyUnit: FPlayer.EnergyRechargeMultiplier := 1.8;
     eqNavalEnergyUnit: FPlayer.EnergyRechargeMultiplier := 2.6;
-    eqShieldBooster: ; // Applied in ship stats calculation
-    eqShieldEnhancer: ;
     eqMissile: Inc(FPlayer.MissileCount);
     eqHardenedMissile: begin Inc(FPlayer.MissileCount); Inc(FPlayer.HardenedMissiles); end;
     eqPassengerBerth: Inc(FPlayer.PassengerBerths);
-    eqCargoBay: FPlayer.CargoCapacity += 35;
+    eqCargoBay: FPlayer.CargoCapacity := FPlayer.CargoCapacity + 35;
   end;
 
-  if (EqID in [eqLaserPulse, eqLaserBeam, eqLaserMining, eqLaserMilitary]) then
+  if EqID in [eqLaserPulse, eqLaserBeam, eqLaserMining, eqLaserMilitary] then
   begin
     if FPlayer.ForwardWeapon = ltNone then
       case EqID of
@@ -1760,14 +1742,23 @@ begin
 end;
 
 procedure TEliteUniverse.RemoveEquipment(EqID: TEquipmentType);
+var
+  I, J: Integer;
 begin
+  if EqID = eqNone then Exit;
+
+  for I := 0 to FPlayer.EquipmentCount - 1 do
+  begin
+    if FPlayer.InstalledEquipment[I] = EqID then
+    begin
+      for J := I to FPlayer.EquipmentCount - 2 do
+        FPlayer.InstalledEquipment[J] := FPlayer.InstalledEquipment[J + 1];
+      Dec(FPlayer.EquipmentCount);
+      Break;
+    end;
+  end;
+
   case EqID of
-    eqFuelScoops: FPlayer.FuelScoops := False;
-    eqFuelInjectors: FPlayer.FuelInjectors := False;
-    eqECM: FPlayer.ECM := False;
-    eqEscapePod: FPlayer.EscapePod := False;
-    eqDockingComputer: FPlayer.DockingComputer := False;
-    eqCloakingDevice: FPlayer.CloakingDevice := False;
     eqEnergyUnit, eqNavalEnergyUnit: FPlayer.EnergyRechargeMultiplier := 1.0;
     eqMissile: if FPlayer.MissileCount > 0 then Dec(FPlayer.MissileCount);
     eqHardenedMissile: begin
@@ -1776,7 +1767,7 @@ begin
     end;
     eqPassengerBerth: if FPlayer.PassengerBerths > 0 then Dec(FPlayer.PassengerBerths);
     eqCargoBay: begin
-      FPlayer.CargoCapacity -= 35;
+      FPlayer.CargoCapacity := FPlayer.CargoCapacity - 35;
       if FPlayer.CargoCapacity < 20 then FPlayer.CargoCapacity := 20;
     end;
   end;

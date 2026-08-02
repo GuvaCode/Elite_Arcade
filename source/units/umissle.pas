@@ -9,10 +9,11 @@ uses
 
 const
   MAX_MISSILE_PYLONS = 4;
-  MISSILE_LIFETIME = 20.0;
-  MISSILE_SPEED = 75.0;
+  MISSILE_LIFETIME = 40.0;
+  MISSILE_SPEED = 55.0;
+ // MISSILE_CRUISE_SPEED = 0.01;
   MISSILE_DAMAGE = 50.0;
-  MISSILE_ACQUISITION_TIME = 0.3;
+  MISSILE_ACQUISITION_TIME = 1.5;
   MISSILE_ARMED_DISTANCE = 2.0;
 
 type
@@ -48,7 +49,7 @@ type
     FTarget: TSpaceActor;
     FPylonCount: Integer;
   public
-    constructor Create;
+    constructor Create(APylonCount: Integer = MAX_MISSILE_PYLONS);
     procedure Update(DeltaTime: Single);
     procedure SyncFromPlayer(MissileCount, HardenedCount: Integer);
     function AddMissile(IsHardened: Boolean = False): Boolean;
@@ -85,6 +86,15 @@ begin
 
   LoadModelFromFile('data/models/ships/missle.glb');
   EngineIndex := 0;
+
+
+  TrailColor := ORANGE;
+  if Model.materialCount > EngineIndex then
+  begin
+    Model.materials[EngineIndex].emission.color := ORANGE;
+    Model.materials[EngineIndex].emission.energy := 5.0;
+  end;
+
   Position := APosition;
   MaxSpeed := MISSILE_SPEED;
   DoCollision := True;
@@ -100,6 +110,18 @@ begin
   if (FTarget = nil) or FTarget.IsDead then
   begin
     Dead;
+    Exit;
+  end;
+
+  if FAcquisitionTimer > 0 then
+  begin
+    FAcquisitionTimer := FAcquisitionTimer - DeltaTime;
+    InputForward := 1.0;
+    InputYawLeft := 0;
+    InputPitchDown := 0;
+    InputLeft := 0;
+    InputUp := 0;
+    InputRollRight := 0;
     Exit;
   end;
 
@@ -124,23 +146,15 @@ begin
   angle := ArcSin(Clamp(dUp, -1.0, 1.0));
   InputPitchDown := Clamp(-angle / (30.0 * DEG2RAD) * 0.6, -1.0, 1.0);
 
-  // Throttle — slow down when close for precise tracking
-  if FAcquisitionTimer > 0 then
-  begin
-    FAcquisitionTimer := FAcquisitionTimer - DeltaTime;
-    InputForward := 0.05;
-  end
-  else if dist < 5.0 then
-    // Close range: reduce speed proportionally
-    InputForward := 0.1 + 0.15 * (dist / 5.0)
-  else if dForward > 0.7 then
+  // Throttle
+  if dForward > 0.7 then
     InputForward := 0.9
   else if dForward > 0.0 then
     InputForward := 0.3 + 0.6 * dForward
   else
     InputForward := 0.15;
 
-  InputForward := InputForward * 0.2;
+  InputForward := InputForward * 0.1;
 
   InputLeft := 0;
   InputUp := 0;
@@ -179,9 +193,6 @@ begin
     Dead;
     Exit;
   end;
-
-  if DistanceToTarget < 1.0 then
-    FLifeTime := FLifeTime - DeltaTime * 2.0;
 end;
 
 procedure TMissile.Render;
@@ -226,12 +237,15 @@ end;
 
 { TMissileManager }
 
-constructor TMissileManager.Create;
+constructor TMissileManager.Create(APylonCount: Integer = MAX_MISSILE_PYLONS);
 var
   I: Integer;
 begin
   inherited Create;
-  for I := 0 to MAX_MISSILE_PYLONS - 1 do
+  FPylonCount := APylonCount;
+  if FPylonCount > MAX_MISSILE_PYLONS then
+    FPylonCount := MAX_MISSILE_PYLONS;
+  for I := 0 to FPylonCount - 1 do
   begin
     FPylons[I].HasMissile := False;
     FPylons[I].IsHardened := False;
@@ -239,7 +253,6 @@ begin
   FActivePylon := 0;
   FMissileStatus := msSafe;
   FTarget := nil;
-  FPylonCount := MAX_MISSILE_PYLONS;
 end;
 
 procedure TMissileManager.Update(DeltaTime: Single);

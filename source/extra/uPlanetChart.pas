@@ -1,66 +1,110 @@
 unit uPlanetChart;
-
 {$mode ObjFPC}{$H+}
-
 interface
-
 uses
-  Classes, SysUtils, ScreenManager, raylib, raygui, global, EliteUniverse, Math;
-
-const
-  SCREEN_PLANETCHART = $0004;
+  Classes, SysUtils, raylib, raygui, global, EliteUniverse, Math;
 
 type
-  TScreenChart = class(TGameScreen)
+  { TPlanetChar }
+  TPlanetChar = class
   private
+    FVisible: Boolean;
+    FWindowRect: TRectangle;
     FSelectedPlanet: Integer;
     FHoverPlanet: Integer;
-
     FChartLeft: Integer;
     FChartTop: Integer;
     FChartW: Integer;
     FChartH: Integer;
     FScaleX: Single;
     FScaleY: Single;
-    FChartCenterX: Single;
-    FChartCenterY: Single;
+    FOffsetX: Single;
+    FOffsetY: Single;
+    FDragging: Boolean;
+    FDragStartX: Single;
+    FDragStartY: Single;
+    FDragOffsetStartX: Single;
+    FDragOffsetStartY: Single;
+
+    // Масштабирование
+    FZoom: Single;
+
+    // Поиск
+    FSearchText: string;
+    FSearchResults: array of Integer;
+    FSearchResultsCount: Integer;
+    FSearchScrollOffset: Integer;
+    FSearchActive: Boolean;
 
     procedure CalcChartArea;
     function GalaxyToScreen(GalX, GalY: Integer; out SX, SY: Single): Boolean;
     function FindNearestPlanet(SX, SY: Single): Integer;
     procedure DrawChart;
     procedure DrawInfoPanel;
+    procedure DrawSearchPanel(InfoX, InfoY, PanelW, PanelH: Integer);
+    procedure UpdateSearchResults;
     function EconomyColor(Economy: Integer): TColorB;
     function GovernmentColor(Gov: Integer): TColorB;
     function FormatCash(Cash: Integer): string;
     procedure DrawCrosshair(SX, SY: Single; Size: Single; Color: TColorB);
+    procedure SetVisible(AValue: Boolean);
   public
-    procedure Init; override;
-    procedure Shutdown; override;
-    procedure Update(MoveCount: Single); override;
-    procedure Render; override;
-    procedure Show; override;
-    procedure Hide; override;
+    constructor Create;
+    destructor Destroy; override;
+    procedure Toggle;
+    procedure Update(DeltaTime: Single);
+    procedure Render;
+    property Visible: Boolean read FVisible write SetVisible;
   end;
 
 implementation
 
-procedure TScreenChart.Init;
+constructor TPlanetChar.Create;
 begin
+  inherited Create;
+  FVisible := False;
   FSelectedPlanet := -1;
   FHoverPlanet := -1;
+  FOffsetX := 0;
+  FOffsetY := 0;
+  FDragging := False;
+  FZoom := 1.0; // Начальный масштаб 100%
+  FSearchText := '';
+  FSearchResultsCount := 0;
+  FSearchScrollOffset := 0;
+  FSearchActive := False;
+  SetLength(FSearchResults, GALAXY_SIZE);
+  FWindowRect := RectangleCreate(
+    (GetScreenWidth - 800) div 2,
+    (GetScreenHeight - 600) div 2,
+    800, 600
+  );
 end;
 
-procedure TScreenChart.Shutdown;
+destructor TPlanetChar.Destroy;
+begin
+  inherited Destroy;
+end;
+
+procedure TPlanetChar.Toggle;
+begin
+  FVisible := not FVisible;
+  if FVisible then
+    ShowCursor
+  else
+    HideCursor;
+end;
+
+procedure TPlanetChar.Update(DeltaTime: Single);
 begin
 end;
 
-function TScreenChart.FormatCash(Cash: Integer): string;
+function TPlanetChar.FormatCash(Cash: Integer): string;
 begin
   Result := FormatFloat('0.0', Cash / 10.0);
 end;
 
-function TScreenChart.EconomyColor(Economy: Integer): TColorB;
+function TPlanetChar.EconomyColor(Economy: Integer): TColorB;
 begin
   case Economy of
     0: Result := ColorCreate(255, 255, 255, 255);
@@ -76,7 +120,7 @@ begin
   end;
 end;
 
-function TScreenChart.GovernmentColor(Gov: Integer): TColorB;
+function TPlanetChar.GovernmentColor(Gov: Integer): TColorB;
 const
   GovColors: array[0..7] of TColorB = (
     (R:128; G:0;   B:178; A:255),
@@ -95,38 +139,31 @@ begin
     Result := WHITE;
 end;
 
-procedure TScreenChart.CalcChartArea;
-var
-  P: TPlanet;
-  Zoom: Single;
+procedure TPlanetChar.CalcChartArea;
 begin
-  FChartLeft := (GetScreenWidth - 800) div 2 + 16;
-  FChartTop := (GetScreenHeight - 600) div 2 + 60;
+  FChartLeft := Round(FWindowRect.x) + 10;
+  FChartTop := Round(FWindowRect.y) + 38;
   FChartW := 480;
-  FChartH := 600 - 80;
+  FChartH := Round(FWindowRect.height) - 50;
 
-  P := Universe.GetPlanet(Universe.GetCurrentPlanetIndex);
-  FChartCenterX := P.X;
-  FChartCenterY := P.Y;
-
-  Zoom := 1.0;
-  FScaleX := FChartW / (64.0 * Zoom);
-  FScaleY := FChartH / (2.0 * 64.0 * Zoom);
+  // Масштаб рассчитывается с учетом FZoom (0.5 - 5.0)
+  FScaleX := FChartW / (256.0 * FZoom);
+  FScaleY := FChartH / (256.0 * FZoom);
 end;
 
-function TScreenChart.GalaxyToScreen(GalX, GalY: Integer; out SX, SY: Single): Boolean;
+function TPlanetChar.GalaxyToScreen(GalX, GalY: Integer; out SX, SY: Single): Boolean;
 var
   DX, DY: Single;
 begin
-  DX := (GalX - FChartCenterX) * FScaleX;
-  DY := (GalY - FChartCenterY) * FScaleY;
-  SX := FChartLeft + FChartW / 2 + DX;
-  SY := FChartTop + FChartH / 2 + DY;
-  Result := (SX >= FChartLeft - 10) and (SX <= FChartLeft + FChartW + 10) and
-            (SY >= FChartTop - 10) and (SY <= FChartTop + FChartH + 10);
+  DX := GalX * FScaleX + FOffsetX;
+  DY := GalY * FScaleY + FOffsetY;
+  SX := FChartLeft + DX;
+  SY := FChartTop + DY;
+  Result := (SX >= FChartLeft - 20) and (SX <= FChartLeft + FChartW + 20) and
+            (SY >= FChartTop - 20) and (SY <= FChartTop + FChartH + 20);
 end;
 
-function TScreenChart.FindNearestPlanet(SX, SY: Single): Integer;
+function TPlanetChar.FindNearestPlanet(SX, SY: Single): Integer;
 var
   i, BestIdx: Integer;
   BestDist, D: Single;
@@ -134,8 +171,7 @@ var
   P: TPlanet;
 begin
   BestIdx := -1;
-  BestDist := 12.0;
-
+  BestDist := 15.0;
   for i := 0 to GALAXY_SIZE - 1 do
   begin
     P := Universe.GetPlanet(i);
@@ -149,68 +185,267 @@ begin
       end;
     end;
   end;
-
   Result := BestIdx;
 end;
 
-procedure TScreenChart.DrawCrosshair(SX, SY: Single; Size: Single; Color: TColorB);
+procedure TPlanetChar.DrawCrosshair(SX, SY: Single; Size: Single; Color: TColorB);
 begin
   DrawLine(Trunc(SX - Size), Trunc(SY), Trunc(SX + Size), Trunc(SY), Color);
   DrawLine(Trunc(SX), Trunc(SY - Size), Trunc(SX), Trunc(SY + Size), Color);
 end;
 
-procedure TScreenChart.DrawChart;
+procedure TPlanetChar.SetVisible(AValue: Boolean);
+begin
+  if FVisible = AValue then Exit;
+  FVisible := AValue;
+  if FVisible then
+    ShowCursor
+  else
+    HideCursor;
+end;
+
+procedure TPlanetChar.UpdateSearchResults;
+var
+  i: Integer;
+  UpperSearch: string;
+  P: TPlanet;
+begin
+  FSearchResultsCount := 0;
+  if Length(FSearchText) = 0 then
+    Exit;
+
+  UpperSearch := UpperCase(FSearchText);
+  for i := 0 to GALAXY_SIZE - 1 do
+  begin
+    P := Universe.GetPlanet(i);
+    if Pos(UpperSearch, UpperCase(P.Name)) > 0 then
+    begin
+      if FSearchResultsCount < Length(FSearchResults) then
+      begin
+        FSearchResults[FSearchResultsCount] := i;
+        Inc(FSearchResultsCount);
+      end;
+    end;
+  end;
+end;
+
+procedure TPlanetChar.DrawSearchPanel(InfoX, InfoY, PanelW, PanelH: Integer);
+var
+  SearchRect: TRectangle;
+  SearchTextBuf: array[0..255] of AnsiChar;
+  i, DisplayCount: Integer;
+  ItemH: Integer;
+  PlanetIdx: Integer;
+  PlanetName: string;
+  MousePos: TVector2;
+  ItemRect: TRectangle;
+  Dist01: Integer;
+  DistLY: Single;
+  CurrentSearchText: string;
+begin
+  ItemH := 20;
+
+  // Поле ввода для поиска
+  SearchRect := RectangleCreate(InfoX, InfoY, PanelW, 24);
+
+  MousePos := GetMousePosition;
+  if IsMouseButtonPressed(MOUSE_LEFT_BUTTON) then
+  begin
+    if CheckCollisionPointRec(MousePos, SearchRect) then
+      FSearchActive := True
+    else
+      FSearchActive := False;
+  end;
+
+  StrPCopy(SearchTextBuf, FSearchText);
+
+  if GuiTextBox(SearchRect, @SearchTextBuf[0], 255, FSearchActive) <> 0 then
+  begin
+    FSearchText := StrPas(@SearchTextBuf[0]);
+    UpdateSearchResults;
+    FSearchScrollOffset := 0;
+  end;
+
+  if FSearchActive then
+  begin
+    CurrentSearchText := StrPas(@SearchTextBuf[0]);
+    if FSearchText <> CurrentSearchText then
+    begin
+      FSearchText := CurrentSearchText;
+      UpdateSearchResults;
+      FSearchScrollOffset := 0;
+    end;
+  end;
+
+  InfoY += 30;
+
+  if FSearchResultsCount > 0 then
+  begin
+    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18),
+      PChar(Format('Found: %d systems', [FSearchResultsCount])));
+    InfoY += 22;
+
+    DisplayCount := (PanelH - 60) div ItemH;
+    if DisplayCount < 1 then DisplayCount := 1;
+    if DisplayCount > FSearchResultsCount then
+      DisplayCount := FSearchResultsCount;
+
+    // Прокрутка списка работает ТОЛЬКО если курсор над списком
+    if CheckCollisionPointRec(MousePos, RectangleCreate(InfoX, InfoY, PanelW, DisplayCount * ItemH)) then
+    begin
+      FSearchScrollOffset := FSearchScrollOffset - Round(GetMouseWheelMove);
+      if FSearchScrollOffset < 0 then FSearchScrollOffset := 0;
+      if FSearchScrollOffset > FSearchResultsCount - DisplayCount then
+        FSearchScrollOffset := FSearchResultsCount - DisplayCount;
+      if FSearchScrollOffset < 0 then FSearchScrollOffset := 0;
+    end;
+
+    for i := 0 to DisplayCount - 1 do
+    begin
+      PlanetIdx := FSearchResults[i + FSearchScrollOffset];
+      PlanetName := Universe.GetPlanetName(PlanetIdx);
+      Dist01 := Universe.DistanceBetween(Universe.GetCurrentPlanetIndex, PlanetIdx);
+      DistLY := Dist01 / 10.0;
+
+      ItemRect := RectangleCreate(InfoX, InfoY + i * ItemH, PanelW, ItemH);
+
+      if CheckCollisionPointRec(MousePos, ItemRect) then
+      begin
+        DrawRectangleRec(ItemRect, ColorCreate(60, 60, 60, 100));
+        if IsMouseButtonPressed(MOUSE_LEFT_BUTTON) then
+          FSelectedPlanet := PlanetIdx;
+      end;
+
+      if PlanetIdx = FSelectedPlanet then
+        DrawRectangleRec(ItemRect, ColorCreate(80, 80, 120, 150));
+
+      GuiLabel(RectangleCreate(InfoX + 5, InfoY + i * ItemH, PanelW - 60, ItemH), PChar(PlanetName));
+      GuiLabel(RectangleCreate(InfoX + PanelW - 60, InfoY + i * ItemH, 60, ItemH), PChar(Format('%.1f LY', [DistLY])));
+    end;
+
+    if FSearchResultsCount > DisplayCount then
+    begin
+      GuiLabel(RectangleCreate(InfoX, InfoY + DisplayCount * ItemH + 5, PanelW, 18),
+        PChar(Format('Scroll: %d/%d', [FSearchScrollOffset + 1, FSearchResultsCount - DisplayCount + 1])));
+    end;
+  end
+  else if Length(FSearchText) > 0 then
+  begin
+    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), 'No systems found');
+  end;
+end;
+
+procedure TPlanetChar.DrawChart;
 var
   i: Integer;
   P: TPlanet;
   SX, SY: Single;
-  FuelRadiusX, FuelRadiusY: Single;
   CurSX, CurSY: Single;
   MousePos: TVector2;
   NameStr: string;
   TextSize: TVector2;
   DotColor: TColorB;
-  Dist01: Integer;
-  InRange: Boolean;
   BlobSize: Single;
+  PanelRect: TRectangle;
+  PX, PY, PW, PH: Integer;
+
+  // Переменные для зума
+  Wheel: Single;
+  OldScaleX, OldScaleY: Single;
+  MouseGalX, MouseGalY: Single;
 begin
-  DrawRectangle(FChartLeft, FChartTop, FChartW, FChartH, ColorCreate(5, 5, 20, 255));
-  DrawRectangleLines(FChartLeft, FChartTop, FChartW, FChartH, ColorCreate(60, 100, 160, 255));
+  PX := Round(FWindowRect.x) + 10;
+  PY := Round(FWindowRect.y) + 38;
+  PW := 490;
+  PH := Round(FWindowRect.height) - 50;
+  PanelRect := RectangleCreate(PX, PY, PW, PH);
+  GuiPanel(PanelRect, 'GALAXY MAP');
 
-  P := Universe.GetPlanet(Universe.GetCurrentPlanetIndex);
-  if not GalaxyToScreen(P.X, P.Y, CurSX, CurSY) then
-    Exit;
+  FChartLeft := PX + 4;
+  FChartTop := PY + 28;
+  FChartW := PW - 8;
+  FChartH := PH - 32;
 
-  FuelRadiusX := (Universe.Player.Fuel / 4.0) * FScaleX;
-  DrawCircleLines(Trunc(CurSX), Trunc(CurSY), FuelRadiusX, ColorCreate(0, 255, 0, 120));
-  DrawCircleLines(Trunc(CurSX), Trunc(CurSY), FuelRadiusX + 1, ColorCreate(0, 120, 0, 60));
+  BeginScissorMode(FChartLeft, FChartTop, FChartW, FChartH);
 
+  MousePos := GetMousePosition;
+
+  // === ОБРАБОТКА ЗУМА КОЛЕСОМ МЫШИ (только над картой) ===
+  if CheckCollisionPointRec(MousePos, RectangleCreate(FChartLeft, FChartTop, FChartW, FChartH)) then
+  begin
+    Wheel := GetMouseWheelMove;
+    if Wheel <> 0 then
+    begin
+      OldScaleX := FScaleX;
+      OldScaleY := FScaleY;
+
+      // Изменяем зум (шаг 0.25, пределы 0.5 - 5.0)
+      FZoom := FZoom + Wheel * 0.25;
+      if FZoom < 0.5 then FZoom := 0.5;
+      if FZoom > 5.0 then FZoom := 5.0;
+
+      CalcChartArea; // Пересчитываем FScaleX и FScaleY
+
+      // Корректируем смещение, чтобы зум происходил в точку курсора
+      MouseGalX := (MousePos.x - FChartLeft - FOffsetX) / OldScaleX;
+      MouseGalY := (MousePos.y - FChartTop - FOffsetY) / OldScaleY;
+
+      FOffsetX := MousePos.x - FChartLeft - MouseGalX * FScaleX;
+      FOffsetY := MousePos.y - FChartTop - MouseGalY * FScaleY;
+    end;
+  end;
+
+  // Начало перетаскивания (ПРАВАЯ кнопка мыши)
+  if IsMouseButtonPressed(MOUSE_RIGHT_BUTTON) then
+  begin
+    if CheckCollisionPointRec(MousePos, RectangleCreate(FChartLeft, FChartTop, FChartW, FChartH)) then
+    begin
+      FDragging := True;
+      FDragStartX := MousePos.x;
+      FDragStartY := MousePos.y;
+      FDragOffsetStartX := FOffsetX;
+      FDragOffsetStartY := FOffsetY;
+    end;
+  end;
+
+  // Процесс перетаскивания
+  if FDragging and IsMouseButtonDown(MOUSE_RIGHT_BUTTON) then
+  begin
+    FOffsetX := FDragOffsetStartX + (MousePos.x - FDragStartX);
+    FOffsetY := FDragOffsetStartY + (MousePos.y - FDragStartY);
+  end;
+
+  // Конец перетаскивания
+  if IsMouseButtonReleased(MOUSE_RIGHT_BUTTON) then
+  begin
+    FDragging := False;
+  end;
+
+  // Рисуем все планеты
   for i := 0 to GALAXY_SIZE - 1 do
   begin
     P := Universe.GetPlanet(i);
     if not GalaxyToScreen(P.X, P.Y, SX, SY) then
       Continue;
 
-    if i = Universe.GetCurrentPlanetIndex then
-      Continue;
-
-    Dist01 := Universe.DistanceBetween(Universe.GetCurrentPlanetIndex, i);
-    InRange := Dist01 <= Universe.Player.Fuel;
-
-    if InRange then
-      DotColor := EconomyColor(P.Economy)
-    else
-      DotColor := ColorCreate(80, 80, 80, 180);
-
+    DotColor := EconomyColor(P.Economy);
     BlobSize := 2.0;
-    if InRange then
-      BlobSize := 3.0;
+
     if (i = FSelectedPlanet) or (i = FHoverPlanet) then
       BlobSize := 4.0;
 
-    DrawCircle(Trunc(SX), Trunc(SY), BlobSize, DotColor);
+    if i = Universe.GetCurrentPlanetIndex then
+    begin
+      BlobSize := 5.0;
+      DrawCircle(Trunc(SX), Trunc(SY), BlobSize + 2, ColorCreate(0, 255, 0, 100));
+      DrawCircle(Trunc(SX), Trunc(SY), BlobSize, DotColor);
+    end
+    else
+    begin
+      DrawCircle(Trunc(SX), Trunc(SY), BlobSize, DotColor);
+    end;
 
-    if InRange then
+    if (i = FSelectedPlanet) or (i = FHoverPlanet) or (i = Universe.GetCurrentPlanetIndex) then
     begin
       NameStr := Universe.GetPlanetName(i);
       TextSize := MeasureTextEx(GameFont, PChar(NameStr), FONT_SIZE, 1);
@@ -220,183 +455,144 @@ begin
     end;
   end;
 
-  if (FSelectedPlanet >= 0) and (FSelectedPlanet <> Universe.GetCurrentPlanetIndex) then
-  begin
-    P := Universe.GetPlanet(FSelectedPlanet);
-    if GalaxyToScreen(P.X, P.Y, SX, SY) then
-    begin
-      DrawLine(Trunc(CurSX), Trunc(CurSY), Trunc(SX), Trunc(SY),
-        ColorCreate(255, 255, 0, 80));
+  P := Universe.GetPlanet(Universe.GetCurrentPlanetIndex);
+  if GalaxyToScreen(P.X, P.Y, CurSX, CurSY) then
+    DrawCrosshair(CurSX, CurSY, 10, GREEN);
 
-      DrawCircleLines(Trunc(SX), Trunc(SY), 7, YELLOW);
-      DrawCircleLines(Trunc(SX), Trunc(SY), 8, YELLOW);
-
-      NameStr := Universe.GetPlanetName(FSelectedPlanet);
-      TextSize := MeasureTextEx(GameFont, PChar(NameStr), FONT_SIZE, 1);
-      DrawTextEx(GameFont, PChar(NameStr),
-        Vector2Create(SX + 10, SY - TextSize.y / 2),
-        FONT_SIZE, 1, GREEN);
-    end;
-  end;
-
-  DrawCrosshair(CurSX, CurSY, 8, GREEN);
-
-  DotColor := EconomyColor(Universe.GetPlanet(Universe.GetCurrentPlanetIndex).Economy);
-  DrawCircle(Trunc(CurSX), Trunc(CurSY), 4, DotColor);
-
-  MousePos := GetMousePosition;
-  if CheckCollisionPointRec(MousePos, RectangleCreate(FChartLeft, FChartTop, FChartW, FChartH)) then
-  begin
-    FHoverPlanet := FindNearestPlanet(MousePos.x, MousePos.y);
-  end
-  else
-    FHoverPlanet := -1;
-
-  if IsMouseButtonPressed(MOUSE_LEFT_BUTTON) then
+  // Обработка мыши для выбора планеты (ЛЕВАЯ кнопка, только если не перетаскиваем)
+  if not FDragging then
   begin
     if CheckCollisionPointRec(MousePos, RectangleCreate(FChartLeft, FChartTop, FChartW, FChartH)) then
     begin
-      if (FHoverPlanet >= 0) and (FHoverPlanet <> Universe.GetCurrentPlanetIndex) then
+      FHoverPlanet := FindNearestPlanet(MousePos.x, MousePos.y);
+    end
+    else
+      FHoverPlanet := -1;
+
+    if IsMouseButtonPressed(MOUSE_LEFT_BUTTON) then
+    begin
+      if CheckCollisionPointRec(MousePos, RectangleCreate(FChartLeft, FChartTop, FChartW, FChartH)) then
       begin
-        FSelectedPlanet := FHoverPlanet;
-        if Universe.DistanceBetween(Universe.GetCurrentPlanetIndex, FSelectedPlanet) <= Universe.Player.Fuel then
-          TargetPlanet := FSelectedPlanet
+        if (FHoverPlanet >= 0) then
+          FSelectedPlanet := FHoverPlanet
         else
-          TargetPlanet := -1;
-      end
-      else
-      begin
-        FSelectedPlanet := -1;
-        TargetPlanet := -1;
+          FSelectedPlanet := -1;
       end;
     end;
+  end
+  else
+  begin
+    FHoverPlanet := -1;
   end;
+
+  EndScissorMode;
 end;
 
-procedure TScreenChart.DrawInfoPanel;
+procedure TPlanetChar.DrawInfoPanel;
 var
-  OX, OY, InfoX, InfoY, PanelW: Integer;
+  OX, OY, InfoX, InfoY, PanelW, PanelH: Integer;
   Planet: TPlanet;
   InfoText: string;
-  Dist01: Integer;
-  DistLY: Single;
-  CanJump: Boolean;
+  PanelRect: TRectangle;
+  SearchPanelHeight: Integer;
 begin
-  OX := (GetScreenWidth - 800) div 2;
-  OY := (GetScreenHeight - 600) div 2;
-  PanelW := 800;
-  InfoX := OX + 16 + 480 + 20;
-  InfoY := OY + 60;
+  OX := Round(FWindowRect.x);
+  OY := Round(FWindowRect.y);
+  PanelW := Round(FWindowRect.width) - 490 - 30;
+  PanelH := Round(FWindowRect.height) - 50;
+  InfoX := OX + 490 + 20;
+  InfoY := OY + 38;
 
-  InfoText := Format('Fuel: %.1f LY', [Universe.GetFuel]);
-  GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), PChar(InfoText));
+  PanelRect := RectangleCreate(InfoX, InfoY, PanelW, PanelH);
+  GuiPanel(PanelRect, 'SYSTEM INFO');
+
+  InfoY += 28;
+  InfoX += 10;
+  PanelW -= 20;
+
+  // 1. Панель поиска с фиксированной компактной высотой (220 пикселей)
+  SearchPanelHeight := 240;
+  DrawSearchPanel(InfoX, InfoY, PanelW, SearchPanelHeight);
+
+  // 2. Панель информации располагается СТРОГО ПОД поиском
+  InfoY := InfoY + SearchPanelHeight + 30; // 10px отступ
+
+  GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), '--- SELECTED SYSTEM ---');
+  InfoY += 22;
 
   if FSelectedPlanet >= 0 then
   begin
     Planet := Universe.GetPlanet(FSelectedPlanet);
-    Dist01 := Universe.DistanceBetween(Universe.GetCurrentPlanetIndex, FSelectedPlanet);
-    DistLY := Dist01 / 10.0;
-    CanJump := Dist01 <= Universe.Player.Fuel;
-
-    InfoY += 30;
-    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), 'SYSTEM DATA');
-    InfoY += 24;
 
     InfoText := Format('Name: %s', [Planet.Name]);
-    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), PChar(InfoText));
-    InfoY += 22;
+    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), PChar(InfoText));
+    InfoY += 20;
 
-    InfoText := Format('Distance: %.1f LY', [DistLY]);
-    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), PChar(InfoText));
-    InfoY += 22;
+    InfoText := Format('Distance: %.1f LY', [Universe.DistanceBetween(Universe.GetCurrentPlanetIndex, FSelectedPlanet) / 10.0]);
+    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), PChar(InfoText));
+    InfoY += 20;
 
     InfoText := Format('Economy: %s', [Universe.GetPlanetEconomy(FSelectedPlanet)]);
-    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), PChar(InfoText));
-    InfoY += 22;
+    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), PChar(InfoText));
+    InfoY += 20;
 
     InfoText := Format('Government: %s', [Universe.GetPlanetGovernment(FSelectedPlanet)]);
-    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), PChar(InfoText));
-    InfoY += 22;
+    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), PChar(InfoText));
+    InfoY += 20;
 
     InfoText := Format('Tech Level: %d', [Planet.TechLevel]);
-    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), PChar(InfoText));
-    InfoY += 22;
+    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), PChar(InfoText));
+    InfoY += 20;
 
     InfoText := Format('Population: %.1f B', [Planet.Population / 8.0]);
-    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), PChar(InfoText));
-    InfoY += 22;
+    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), PChar(InfoText));
+    InfoY += 20;
 
     InfoText := Format('Productivity: %d', [Planet.Productivity]);
-    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), PChar(InfoText));
-    InfoY += 30;
-
-    if CanJump then
-      GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), 'Reachable - press G to jump')
-    else
-      GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), 'Out of range');
+    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), PChar(InfoText));
   end
   else
   begin
-    InfoY += 30;
-    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18),
-      'Click a planet on the chart');
+    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), 'No system selected.');
+    InfoY += 20;
+    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), 'Click a planet on the map');
+    InfoY += 20;
+    GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), 'or use the search above.');
   end;
 
-  InfoY := OY + 600 - 80;
-  GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), 'CURRENT');
-  InfoY += 22;
+  // 3. Текущая система и деньги всегда прижаты к низу окна
+  InfoY := OY + Round(FWindowRect.height) - 85;
+  GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), '--- CURRENT SYSTEM ---');
+  InfoY += 20;
+
   InfoText := Universe.GetPlanetName(Universe.GetCurrentPlanetIndex);
-  GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), PChar(InfoText));
-  InfoY += 22;
+  GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), PChar(InfoText));
+  InfoY += 20;
+
   InfoText := Format('Cash: %s CR', [FormatCash(Universe.GetCash)]);
-  GuiLabel(RectangleCreate(InfoX, InfoY, PanelW - 32 - 480 - 20, 18), PChar(InfoText));
+  GuiLabel(RectangleCreate(InfoX, InfoY, PanelW, 18), PChar(InfoText));
 end;
 
-procedure TScreenChart.Update(MoveCount: Single);
-begin
-  if IsKeyReleased(KEY_TAB) then
-    ExitScreen(SCREEN_SPACE);
-end;
-
-procedure TScreenChart.Render;
+procedure TPlanetChar.Render;
 var
   OX, OY: Integer;
+  result: Integer;
 begin
-  ClearBackground(ColorCreate(10, 10, 30, 255));
+  if not FVisible then Exit;
 
-  OX := (GetScreenWidth - 800) div 2;
-  OY := (GetScreenHeight - 600) div 2;
-
-  DrawRectangle(OX, OY, 800, 600, ColorCreate(20, 20, 50, 255));
-  DrawRectangleLines(OX, OY, 800, 600, ColorCreate(80, 120, 200, 255));
-
-  GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_CENTER);
-  GuiLabel(RectangleCreate(OX, OY + 8, 800, 28), 'GALACTIC CHART');
-  GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_LEFT);
+  OX := Round(FWindowRect.x);
+  OY := Round(FWindowRect.y);
+  result := GuiWindowBox(FWindowRect, 'GALAXY CHART');
+  if result = 1 then
+  begin
+    FVisible := False;
+    HideCursor;
+    Exit;
+  end;
 
   CalcChartArea;
   DrawChart;
   DrawInfoPanel;
-
-  GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_CENTER);
-  GuiLabel(RectangleCreate(OX, OY + 600 - 26, 800, 20),
-    'Press [TAB] to close');
-  GuiSetStyle(DEFAULT, TEXT_ALIGNMENT, TEXT_ALIGN_LEFT);
-
-  DrawFPS(10, 10);
-end;
-
-procedure TScreenChart.Show;
-begin
-  inherited Show;
-  ShowCursor;
-  FSelectedPlanet := -1;
-  FHoverPlanet := -1;
-end;
-
-procedure TScreenChart.Hide;
-begin
-  inherited Hide;
 end;
 
 end.

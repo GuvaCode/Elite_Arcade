@@ -8,7 +8,8 @@ uses
   RayLib, RayMath, Classes, SysUtils,
   ScreenManager, SpaceEngine, SkyBox,
   DigestMath, r3d, Math, EliteUniverse,
-  uPlanet, uStation, uSpaceShip, uAiShips, uAsteroid, uMissle, radar, GameSounds, GameGraphics, uRadio, ScreenStation, uHyperjump, uLocalChart, HudBars;
+  uPlanet, uStation, uSpaceShip, uAiShips, uAsteroid, uMissle, radar, GameSounds, GameGraphics, uRadio, ScreenStation, uHyperjump,
+  uLocalChart, uGalaxychar, HudBars, uequipment;
 
 type
   { TScreenSpace }
@@ -17,7 +18,7 @@ type
   private
     Engine: TSpaceEngine;
     FDebug: Boolean;
-    NebulaSkybox: TNebulaSkybox;
+
     PlayerShip: TPlayerShip;
     AI: TAiShip;
     FRadar: TRadar;
@@ -95,7 +96,7 @@ var
 begin
   // Запускаем случайную фоновую музыку
   PlayRandomMusic;
-  NewGame := IsNewGame;
+
   if FSpaceGenerated and not Cleaning then
     Exit;
 
@@ -166,7 +167,10 @@ begin
     PlayerShip.TrailColor := BLUE;
     PlayerShip.LaserClass := lcMilitary;
 
-    PlayerShip.ShipType := traider;
+    PlayerShip.ShipType := traider; //
+    //Universe.SetCash(99999999);
+
+
     if Cleaning and Assigned(Station) then
     begin
       // Игрок появляется в зоне пиратов (900-1000 от планеты)
@@ -178,8 +182,11 @@ begin
         Cos(SpawnPolar),
         Sin(SpawnPolar) * Sin(SpawnAngle)
       );
-      if IsNewGame then PlayerShip.Position := Vector3Create(207.57, -119.70, 10.30) else
+
+      if IsNewGame then PlayerShip.Position := Station.DockSpavnPoint // если новая игра то спавн на базе
+      else
       PlayerShip.Position := Vector3Add(Planet.Position, Vector3Scale(SpawnPos, SpawnDist));
+
     end;
   end;
 
@@ -296,13 +303,13 @@ begin
         AI.AddPatrolPoint(PatrolPoints[k]);
       AI.AddPatrolPoint(Station.ToPoint);
       AI.JumpToPatrolPoint(0);
-      AI.MaxSpeed := 25;
+     // AI.MaxSpeed := 25;
       case PirateShipClass of
-        scCobraMk3:   AI.ShipRaiting := Deadly;
-        scFerdelance: AI.ShipRaiting := Dangerous;
-        scKrait:      AI.ShipRaiting := Poor;
+        scCobraMk3:   AI.ShipRating := ratDeadly;
+        scFerdelance: AI.ShipRating := ratDangerous;
+        scKrait:      AI.ShipRating := ratPoor;
       else
-        AI.ShipRaiting := Competent;
+        AI.ShipRating := ratCompetent;
       end;
 
       // Сохраняем группу
@@ -354,11 +361,11 @@ begin
         AI.JumpToPatrolPoint(0);
         AI.MaxSpeed := 25;
         case PirateShipClass of
-          scCobraMk3:   AI.ShipRaiting := Deadly;
-          scFerdelance: AI.ShipRaiting := Dangerous;
-          scKrait:      AI.ShipRaiting := Poor;
+          scCobraMk3:   AI.ShipRating := ratDeadly;
+          scFerdelance: AI.ShipRating := ratDangerous;
+          scKrait:      AI.ShipRating := ratPoor;
         else
-          AI.ShipRaiting := Average;
+          AI.ShipRating := ratAverage;
         end;
         SetLength(AllCompanions[PirateGroupCount], Length(AllCompanions[PirateGroupCount]) + 1);
         AllCompanions[PirateGroupCount][High(AllCompanions[PirateGroupCount])] := AI;
@@ -487,7 +494,7 @@ begin
       AI.AddPatrolPoint(Station.ToPoint);
       AI.JumpToPatrolPoint(0);
       AI.MaxSpeed := 25;
-      AI.ShipRaiting := AboveAverage;
+      AI.ShipRating := ratAboveAverage;
     end;
 
     // --- Полиция (патрулирует рядом со станцией) ---
@@ -510,8 +517,9 @@ begin
           Station.Position.z + GetRandomValue(-150, 150)
         ));
       AI.JumpToPatrolPoint(0);
-
-      AI.ShipRaiting := Competent;
+   //  AI.EnergyTrail := 20;
+      AI.ShipRating := ratCompetent;
+     // AI.MaxSpeed:=1
     end;
 
     // --- Астероиды (редкие, ближе к планете 200-600) ---
@@ -590,6 +598,9 @@ procedure TScreenSpace.Shutdown;
 begin
   TraceLog(LOG_INFO,'TScreenSpace.Shutdown called');
   FreeAndNil(FLocalChart);
+
+
+
   FreeAndNil(FRadar);
   if Assigned(FRadioChatter) then
     FreeAndNil(FRadioChatter);
@@ -615,7 +626,7 @@ var
   NearestEnemy: TSpaceActor;
   NearestDist, dd: Single;
 begin
-  if not FInitDone then Exit;
+  //if not FInitDone then Exit;
 
   UpdateBackgroundMusic;
 
@@ -625,22 +636,26 @@ begin
   //  Exit;
   end;
 
-
+  if GalaxyChar.Visible then
+  begin
+    GalaxyChar.Update(MoveCount);
+  //  Exit;
+  end;
 
   if FDockCooldown > 0 then
     FDockCooldown := FDockCooldown - MoveCount;
 
-  if IsKeyReleased(KEY_R) then
+ { if IsKeyReleased(KEY_R) then
   begin
     Universe.SetCurrentPlanet(GetRandomValue(0,255));
     if Assigned(NebulaSkybox) then
       NebulaSkybox.SetNebulaIndex(Universe.GetCurrentPlanetIndex);
     if Assigned(Planet) then
       Planet.SetPlanetIndex(Universe.GetCurrentPlanetIndex);
-  end;
+  end; }
 
-  if IsKeyReleased(KEY_P) then
-    FDebug := not FDebug;
+  //if IsKeyReleased(KEY_P) then
+  //  FDebug := not FDebug;
 
   if Assigned(PlayerShip) and IsKeyReleased(KEY_L) then
     PlayerShip.EnableLight := not PlayerShip.EnableLight;
@@ -657,8 +672,23 @@ begin
     PlayerShip.DeactivateBoost;
 
 
+  if Assigned(PlayerShip) and IsKeyDown(KEY_M) then  PlayerShip.DisarmMissile;
+
+
+  if IsKeyReleased(KEY_SEVEN) then
+  begin
+    if FLocalChart.Visible then FLocalChart.Toggle;
+    GalaxyChar.Toggle;
+
+  end;
+
+
   if IsKeyReleased(KEY_SIX) or IsKeyReleased(KEY_TAB) then
-    FLocalChart.Toggle;
+   begin
+     if GalaxyChar.Visible then GalaxyChar.Toggle;
+     FLocalChart.Toggle;
+
+   end;
 
   // === MISSILE CONTROLS ===
   if Assigned(PlayerShip) then
@@ -704,7 +734,7 @@ begin
   if FLocalChart.Visible then
     FLocalChart.Update(MoveCount);
 
-  if IsKeyReleased(KEY_G) then
+  if IsKeyReleased(KEY_H) then
   begin
     if FLocalChart.Visible then FLocalChart.Visible := False;
 
@@ -873,7 +903,7 @@ begin
         AI.LaserColor := ColorCreate(128, 0, 255, 255);
         AI.LaserClass := lcBeam;
         AI.MaxSpeed := 25;
-        AI.ShipRaiting := Competent;
+        AI.ShipRating := ratCompetent;
         AI.AttackTarget(nil);
         FPoliceSpawnCooldown := 3.0;
       end
@@ -943,7 +973,8 @@ begin
   inherited Render;
 
   if not Assigned(Engine) or not Assigned(Camera) then Exit;
-  if NewGame then
+
+  if global.NewGame then
   begin
     if BgTexture.Id > 0 then
     begin
@@ -973,7 +1004,7 @@ begin
     Exit;
   end;
 
- { if FDebug then
+  if FDebug then
   begin
     Engine.Render(Camera, True, True, PlayerShip.Velocity, False);
 
@@ -1023,7 +1054,7 @@ begin
     if Assigned(PlayerShip) then
       DrawTextEx(GameFont, PChar('RayInter: ' + IntToStr(PlayerShip.RayIntersection)), TextPos, FONT_SIZE, 1, BLUE);
   end
-  else }
+  else
 
 
 
@@ -1034,10 +1065,10 @@ begin
     if not FHideUI then
     begin
      PlayerShip.DrawUI;
-      if Assigned(FRadar) then
+    if Assigned(FRadar) then
         FRadar.Draw(Self.Camera);
-      ClockBars := THudBars.Create;
-      try
+    //  ClockBars := THudBars.Create;
+     { try
         ClockW := 170;
         ClockX := GetScreenWidth - ClockW - UI_BAR_PADDING;
         ClockY := UI_BAR_PADDING;
@@ -1049,7 +1080,7 @@ begin
 
       finally
         ClockBars.Free;
-      end;
+      end; }
     end;
   end
   else if Assigned(Engine) then
@@ -1061,6 +1092,14 @@ begin
 
   end;
 
+
+  if GalaxyChar.Visible then
+  begin
+    GalaxyChar.Render;
+
+  end;
+
+
   DrawFPS(10, 10);
 end;
 
@@ -1070,8 +1109,7 @@ begin
   HideCursor;
   TraceLog(LOG_INFO,'TScreenSpace.Show called');
 
-  if not FSpaceGenerated then
-    GenerateSpace(True, True)
+  if not FSpaceGenerated then  GenerateSpace(True, NewGame)
   else if (FLastPlanetIndex >= 0) and
           (Universe.GetCurrentPlanetIndex <> FLastPlanetIndex) then
     GenerateSpace(True, false)
