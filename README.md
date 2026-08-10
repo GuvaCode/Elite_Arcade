@@ -24,3 +24,16 @@ So far, only a few things are implemented — trading, navigation, and AI for pi
 - **Planet map:** 6 or 7 to show
 
 ***It's modest for now, but this is only the beginning.***
+
+---
+## Download 
+
+[![Binary Download](https://github.com/GuvaCode/SWGalaxian/raw/main/bin/data/badge-color.png)](https://guvacode.itch.io/elite-arcade)  
+*Binary Download*
+
+
+---
+
+## Support 
+[![Support me on Boosty](https://img.itch.zone/aW1nLzI5MTIwNzkwLnBuZw==/original/ojROfz.png)](https://boosty.to/guvacode/donate)  
+*Support me on Boosty*
